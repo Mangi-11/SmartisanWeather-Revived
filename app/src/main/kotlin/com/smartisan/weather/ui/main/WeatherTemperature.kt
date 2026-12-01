@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -102,7 +103,7 @@ internal fun MainTemperature(
     val target = if (isCelsius) tempC else tempF
     var previous by remember { mutableIntStateOf(target) }
     var previousUnit by remember { mutableStateOf(isCelsius) }
-    var previousVersion by remember { mutableStateOf(refreshVersion) }
+    var previousVersion by remember { mutableLongStateOf(refreshVersion) }
     var start by remember { mutableIntStateOf(target) }
     var end by remember { mutableIntStateOf(target) }
     var rolling by remember { mutableStateOf(false) }

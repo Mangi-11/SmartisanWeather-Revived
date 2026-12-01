@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.createBitmap
 
 /**
  * Recolors the original Smartisan action-button bitmap at draw time without changing
@@ -53,7 +54,7 @@ internal class NightWeatherActionDrawable(
     }
 
     private fun renderMappedBitmap(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         source.bounds = Rect(0, 0, width, height)
         source.draw(Canvas(bitmap))
 

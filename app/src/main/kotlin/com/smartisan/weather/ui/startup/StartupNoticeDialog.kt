@@ -154,8 +154,8 @@ private fun WeatherNoticeContent(
     onPositive: () -> Unit,
     onNegative: () -> Unit,
     tagPrefix: String,
-    titleMaxLines: Int = 1,
     modifier: Modifier = Modifier,
+    titleMaxLines: Int = 1,
     enabled: Boolean = true,
 ) {
     val textColor = colorResource(R.color.app_secondary_text_color)

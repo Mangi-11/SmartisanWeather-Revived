@@ -41,13 +41,13 @@ app/src/main/res/
 ## 当前架构
 
 - **UI**：纯 Kotlin + Compose Foundation，多 Activity；使用 Canvas 绘制原温度 PNG，原 Drawable/NinePatch 通过 Painter 绘制。无 AndroidView、ComposeView 嵌套或旧页面兼容层。
-- **工具链**：Gradle 9.6.1、AGP 9.4.0-alpha08、Kotlin 2.4.0（AGP 9 内置 Kotlin，由根构建脚本覆盖编译器版本）、KSP 2.3.10、JDK 25（Gradle Daemon）与 Java 17 字节码。
-- **核心库**：Room 3.0.0 + bundled SQLite 2.7.0、Activity 1.13.0、Lifecycle 2.11.0、DataStore 1.2.1、Compose BOM 2026.08.00、Coroutines 1.11.0。
+- **工具链**：Gradle 9.9.3、AGP 9.5.3、Kotlin 2.4.21（AGP 9 内置 Kotlin，由根构建脚本覆盖编译器版本）、KSP 2.3.14、JDK 25（Gradle Daemon）与 Java 17 字节码。
+- **核心库**：Room 3.0.3 + SQLite 2.7.1、Activity 1.13.0、Lifecycle 2.11.1、DataStore 1.3.0、Compose BOM 2026.11.01、WorkManager 2.12.0、Glance 1.2.0、Coroutines 1.11.0。
 - **状态**：AndroidX ViewModel + Kotlin Coroutines + `StateFlow`，Compose 使用 collectAsStateWithLifecycle，事件使用 repeatOnLifecycle；首次隐私同意前不实例化天气 ViewModel、不发天气请求。
 - **数据**：Room 3 + bundled SQLite 保存城市；DataStore Preferences 是温度单位等设置的唯一数据源。
 - **网络**：`HttpURLConnection` + `org.json`，统一接入小米天气 `wtr-v3`；中国城市使用混合数据，全球城市使用其 AccuWeather 链路，不使用 Retrofit/Moshi。
 - **依赖注入**：Application/Repository 手动单例，不引入 DI 框架。
-- **系统 UI**：target/compile API 37，页面使用 Compose WindowInsets 分别消费系统栏、刘海和 IME Insets，内容画布仍限制 480dp 居中。
+- **系统 UI**：compileSdk 37.2 / targetSdk 37，页面使用 Compose WindowInsets 分别消费系统栏、刘海和 IME Insets，内容画布仍限制 480dp 居中。
 - **定位**：系统 `LocationManager` + AndroidX `LocationManagerCompat` 获取坐标，精确/粗略权限联合申请；ViewModel 管理并发单次定位、取消、城市反查和天气刷新。手动同城刷新强制更新天气，前台自动定位按 5 分钟节流；不引入第三方定位 SDK 或后台定位。策略与官方依据见 `docs/location-refresh.md`。
 - **资源**：当前仍使用的原版 PNG、selector、动画和 NinePatch 已从 APK 资源表恢复并由 aapt2 正常编译；未使用的旧资源已按引用清理；不要再用 Compose 渐变替换这些资源。
 

@@ -306,7 +306,13 @@ private fun WeatherWidgetSurface(
                 contentScale = ContentScale.FillBounds,
             )
             .appWidgetBackground()
-            .cornerRadius(android.R.dimen.system_app_widget_background_radius)
+            .let { modifier ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    modifier.cornerRadius(android.R.dimen.system_app_widget_background_radius)
+                } else {
+                    modifier
+                }
+            }
             .clickable(openWeather),
     ) {
         when (model) {

@@ -26,7 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,7 +132,7 @@ internal fun WeatherForecast(
     val today = days.firstOrNull()
     val scroll = rememberScrollState()
     val hourlyScroll = rememberLazyListState()
-    var displayedVersion by remember { mutableStateOf(refreshVersion) }
+    var displayedVersion by remember { mutableLongStateOf(refreshVersion) }
     LaunchedEffect(refreshVersion) {
         if (displayedVersion != refreshVersion) {
             displayedVersion = refreshVersion
@@ -159,7 +159,7 @@ internal fun WeatherForecast(
             items(hours, key = { it.key }) { item ->
                 Column(Modifier.width(48.dp).height(108.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
-                        ForecastText(item.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—", hourlyColor, 12f)
+                        ForecastText(item.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—", hourlyColor, size = 12f)
                     }
                     ForecastIcon(item.code, item.night, Modifier.size(30.dp, 48.dp))
                     val sunDescription = when (item.code) {
@@ -280,7 +280,7 @@ private fun MetricRow(label1: String, value1: String, label2: String, value2: St
 }
 
 @Composable
-private fun ForecastText(text: String, color: Color, size: Float = 13.5f, modifier: Modifier = Modifier) {
+private fun ForecastText(text: String, color: Color, modifier: Modifier = Modifier, size: Float = 13.5f) {
     WeatherText(text, modifier, color = color, fontSize = weatherDpTextSize(size), fontWeight = FontWeight.Bold, maxLines = 1)
 }
 

@@ -22,8 +22,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -141,7 +141,7 @@ internal val SearchViscousEasing: Easing = Easing { input ->
 @Composable
 internal fun rememberSearchElasticState(): SearchElasticState {
     val density = LocalDensity.current.density
-    val screenHeight = LocalConfiguration.current.screenHeightDp * density
+    val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
     val scope = rememberCoroutineScope()
     val state = remember(density, screenHeight, scope) { SearchElasticState(density, screenHeight, scope) }
     DisposableEffect(state) { onDispose { state.dispose() } }

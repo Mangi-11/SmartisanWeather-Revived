@@ -5,8 +5,8 @@
 <h1 align="center">锤子天气复刻 (Smartisan Weather Revived)</h1>
 
 <p align="center">
-  <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?logo=kotlin" alt="Kotlin 2.4.0" /></a>
-  <a href="https://developer.android.com/build"><img src="https://img.shields.io/badge/AGP-9.4.0--alpha08-3DDC84?logo=android" alt="AGP 9.4.0-alpha08" /></a>
+  <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin" alt="Kotlin 2.4.21" /></a>
+  <a href="https://developer.android.com/build"><img src="https://img.shields.io/badge/AGP-9.5.3-3DDC84?logo=android" alt="AGP 9.5.3" /></a>
   <a href="https://developer.android.com/about/versions/oreo/android-8.1"><img src="https://img.shields.io/badge/minSdk-27-3DDC84?logo=android" alt="minSdk 27" /></a>
   <img src="https://img.shields.io/badge/Coverage-Global-1677FF" alt="支持全球城市" />
 </p>
@@ -57,13 +57,13 @@ Smartisan OS 早已退出历史舞台，其中的天气应用也留在了旧 And
 
 | 类别 | 技术 |
 | --- | --- |
-| 构建 | Android Gradle Plugin `9.4.0-alpha08`、Gradle `9.6.1`、JDK 25（Java 17 字节码） |
-| 语言 | Kotlin `2.4.0` |
+| 构建 | Android Gradle Plugin `9.5.3`、Gradle `9.9.3`、JDK 25（Java 17 字节码） |
+| 语言 | Kotlin `2.4.21` |
 | UI | Jetpack Compose、自定义 Smartisan 组件、Drawable / NinePatch 资源绘制 |
 | 状态 | ViewModel、StateFlow、Coroutines `1.11.0` |
-| 存储 | Room `3.0.0`、bundled SQLite `2.7.0`、DataStore `1.2.1` |
+| 存储 | Room `3.0.3`、SQLite `2.7.1`、DataStore `1.3.0` |
 | 网络 | `HttpURLConnection`、`org.json` |
-| SDK | `minSdk 27` / `targetSdk 37` / `compileSdk 37` |
+| SDK | `minSdk 27` / `targetSdk 37` / `compileSdk 37.2` |
 
 ## 构建
 

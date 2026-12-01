@@ -33,13 +33,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -116,6 +122,30 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onCancel: () 
     val focusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnChange by rememberUpdatedState(onChange)
+    val textState = rememberTextFieldState(query)
+    val pendingDispatched = remember { ArrayDeque<String>() }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { text ->
+            if (text != currentQuery) {
+                if (pendingDispatched.size >= 16) pendingDispatched.removeFirst()
+                pendingDispatched.addLast(text)
+                currentOnChange(text)
+            }
+        }
+    }
+    LaunchedEffect(query) {
+        val echoIndex = pendingDispatched.indexOf(query)
+        if (echoIndex >= 0) {
+            repeat(echoIndex + 1) { pendingDispatched.removeFirst() }
+        } else {
+            pendingDispatched.clear()
+            if (textState.text.toString() != query) {
+                textState.setTextAndPlaceCursorAtEnd(query)
+            }
+        }
+    }
     val cursorColor = remember(context, configuration) {
         // The XML editor inherited the platform cursor tint from this theme attribute.
         val attributes = context.obtainStyledAttributes(intArrayOf(android.R.attr.colorControlActivated))
@@ -135,27 +165,28 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onCancel: () 
         ) {
             WeatherDrawable(R.drawable.search_bar_left_icon_selector, null, Modifier.padding(start = 6.dp).size(24.dp, 30.dp))
             BasicTextField(
-                value = query,
-                onValueChange = onChange,
+                state = textState,
                 modifier = Modifier.weight(1f).padding(start = 6.dp).focusRequester(focusRequester).testTag("search_query"),
                 textStyle = TextStyle(color = colorResource(R.color.editor_text_color), fontSize = 15.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)),
                 cursorBrush = SolidColor(cursorColor),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
-                decorationBox = { editor ->
+                onKeyboardAction = KeyboardActionHandler { keyboard?.hide() },
+                decorator = TextFieldDecorator { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) BasicText(
+                        if (textState.text.isEmpty()) BasicText(
                             stringResource(R.string.hint_edittext_add_city),
                             style = TextStyle(color = colorResource(R.color.editor_hint_text_color), fontSize = 15.sp),
                         )
-                        editor()
+                        innerTextField()
                     }
                 },
             )
-            if (query.isNotEmpty()) {
+            if (textState.text.isNotEmpty()) {
                 OriginalIconButton(R.drawable.selector_small_icon_btn_text_clear, stringResource(R.string.search_bar_clear), Modifier.size(30.dp)) {
-                    onChange("")
+                    pendingDispatched.clear()
+                    textState.clearText()
+                    currentOnChange("")
                     focusRequester.requestFocus()
                     keyboard?.show()
                 }
