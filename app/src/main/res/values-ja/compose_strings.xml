@@ -10,4 +10,16 @@
     <string name="weather_location_fix_unavailable">現在地を取得できません。しばらくしてからお試しください。</string>
     <string name="weather_location_settings_unavailable">システム設定を開けません。端末の設定で位置情報の権限を変更してください。</string>
     <string name="weather_location_allow">位置情報を許可</string>
+    <string name="weather_settings">設定</string>
+    <string name="weather_style_dialog_title">表示スタイル</string>
+    <string name="weather_style_classic">クラシック</string>
+    <string name="weather_style_modern">モダン</string>
+    <string name="weather_style_confirm">確定</string>
+    <string name="weather_real_feel_desc">複数の気象指数から算出した屋外での体感温度</string>
+    <string name="weather_wind_dir">風向</string>
+    <string name="weather_wind_power">風力</string>
+    <string name="weather_more_data">詳細データ</string>
+    <string name="weather_go_back">戻る</string>
+    <string name="weather_view_forecast">週間予報</string>
+    <string name="weather_today_detail">時間別予報</string>
 </resources>

@@ -37,6 +37,7 @@ data class WeatherUiState(
     val weathers: Map<String, Weather> = emptyMap(),
     val currentIndex: Int = 0,
     val isCelsius: Boolean = true,
+    val homeStyle: Int = WeatherSettings.STYLE_MODERN,
     val isLocating: Boolean = false,
     val loadingKeys: Set<String> = emptySet(),
     val errorsByKey: Map<String, String> = emptyMap(),
@@ -135,6 +136,12 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.isCelsius.collectLatest { isC ->
                 _uiState.update { it.copy(isCelsius = isC) }
+            }
+        }
+        // 观察首页界面样式设置
+        viewModelScope.launch {
+            settings.homeStyle.collectLatest { style ->
+                _uiState.update { it.copy(homeStyle = style) }
             }
         }
     }
@@ -335,6 +342,13 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val newUnit = if (_uiState.value.isCelsius) WeatherSettings.UNIT_FAHRENHEIT else WeatherSettings.UNIT_CELSIUS
             settings.setTempUnit(newUnit)
+        }
+    }
+
+    /** 切换首页界面样式 */
+    fun setHomeStyle(style: Int) {
+        viewModelScope.launch {
+            settings.setHomeStyle(style)
         }
     }
 

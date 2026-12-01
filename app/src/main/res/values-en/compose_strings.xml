@@ -10,4 +10,16 @@
     <string name="weather_location_fix_unavailable">Unable to get your current location. Please try again later.</string>
     <string name="weather_location_settings_unavailable">Unable to open system settings. Adjust location access in your phone settings.</string>
     <string name="weather_location_allow">Allow location</string>
+    <string name="weather_settings">Settings</string>
+    <string name="weather_style_dialog_title">Home Style</string>
+    <string name="weather_style_classic">Classic</string>
+    <string name="weather_style_modern">Modern</string>
+    <string name="weather_style_confirm">OK</string>
+    <string name="weather_real_feel_desc">Outdoor temperature actually felt by the human body</string>
+    <string name="weather_wind_dir">Wind direction</string>
+    <string name="weather_wind_power">Wind level</string>
+    <string name="weather_more_data">More data</string>
+    <string name="weather_go_back">Go back</string>
+    <string name="weather_view_forecast">Forecast</string>
+    <string name="weather_today_detail">Hourly forecast</string>
 </resources>

@@ -24,10 +24,13 @@ fun Window.enableWeatherEdgeToEdge(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         isNavigationBarContrastEnforced = false
     }
+    setWeatherLightSystemBars(!ThemeUtils.isNightMode(context))
+}
+
+fun Window.setWeatherLightSystemBars(lightBars: Boolean) {
     WindowCompat.getInsetsController(this, decorView).apply {
-        val useDarkIcons = !ThemeUtils.isNightMode(context)
-        isAppearanceLightStatusBars = useDarkIcons
-        isAppearanceLightNavigationBars = useDarkIcons
+        isAppearanceLightStatusBars = lightBars
+        isAppearanceLightNavigationBars = lightBars
     }
 }
 

@@ -10,4 +10,16 @@
     <string name="weather_location_fix_unavailable">暂时无法获取当前位置，请稍后重试</string>
     <string name="weather_location_settings_unavailable">无法打开系统设置，请从手机设置中调整定位权限</string>
     <string name="weather_location_allow">允许定位</string>
+    <string name="weather_settings">设置</string>
+    <string name="weather_style_dialog_title">界面样式</string>
+    <string name="weather_style_classic">经典样式</string>
+    <string name="weather_style_modern">新版样式</string>
+    <string name="weather_style_confirm">确定</string>
+    <string name="weather_real_feel_desc">综合多种天气指数计算出的人体真实感受到的室外温度</string>
+    <string name="weather_wind_dir">风向</string>
+    <string name="weather_wind_power">风力</string>
+    <string name="weather_more_data">更多数据</string>
+    <string name="weather_go_back">回到前一个页面</string>
+    <string name="weather_view_forecast">未来几天天气预报</string>
+    <string name="weather_today_detail">今天天气详情</string>
 </resources>

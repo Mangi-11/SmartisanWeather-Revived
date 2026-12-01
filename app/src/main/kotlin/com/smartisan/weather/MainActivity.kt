@@ -45,6 +45,8 @@ import com.smartisan.weather.ui.main.WeatherScreen
 import com.smartisan.weather.ui.navigation.toSearchLocation
 import com.smartisan.weather.ui.startup.WeatherLocationDialog
 import com.smartisan.weather.ui.startup.LocationNotice
+import com.smartisan.weather.util.ThemeUtils
+import com.smartisan.weather.util.setWeatherLightSystemBars
 
 /** Owns permissions, navigation and lifecycle; Compose owns the weather presentation. */
 class MainActivity : WeatherEdgeToEdgeActivity() {
@@ -124,6 +126,11 @@ class MainActivity : WeatherEdgeToEdgeActivity() {
         setContent {
             if (weatherStarted) {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(state.homeStyle) {
+                    window.setWeatherLightSystemBars(
+                        state.homeStyle == WeatherSettings.STYLE_CLASSIC || !ThemeUtils.isNightMode(this@MainActivity),
+                    )
+                }
                 WeatherScreen(
                     state = state,
                     onSelectCity = viewModel::setCurrentIndex,
@@ -134,6 +141,7 @@ class MainActivity : WeatherEdgeToEdgeActivity() {
                     onOpenAlerts = { _, weather -> openAlerts(weather) },
                     onLocate = ::startLocationFlow,
                     onOpenSource = ::openSource,
+                    onSelectStyle = viewModel::setHomeStyle,
                 )
                 LaunchedEffect(state.citiesLoaded, state.cities.isEmpty()) {
                     if (state.citiesLoaded && state.cities.isEmpty() && !initialLocationRequested) {

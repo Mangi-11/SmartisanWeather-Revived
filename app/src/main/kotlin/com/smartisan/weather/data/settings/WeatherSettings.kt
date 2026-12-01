@@ -46,6 +46,13 @@ class WeatherSettings private constructor(context: Context) {
         .map { it[KEY_TEMP_UNIT] ?: UNIT_CELSIUS }
         .stateIn(scope, SharingStarted.Eagerly, UNIT_CELSIUS)
 
+    val homeStyle: StateFlow<Int> = preferences
+        .map { style ->
+            val saved = style[KEY_HOME_STYLE] ?: STYLE_MODERN
+            if (saved == STYLE_CLASSIC) STYLE_CLASSIC else STYLE_MODERN
+        }
+        .stateIn(scope, SharingStarted.Eagerly, STYLE_MODERN)
+
     val isCelsius: Flow<Boolean> = tempUnit.map { it == UNIT_CELSIUS }
 
     val startupNoticeAccepted: Flow<Boolean> = preferences
@@ -55,6 +62,11 @@ class WeatherSettings private constructor(context: Context) {
         require(unit == UNIT_CELSIUS || unit == UNIT_FAHRENHEIT)
         appContext.weatherDataStore.edit { it[KEY_TEMP_UNIT] = unit }
         WeatherWidgetUpdateNotifier.notifyDataChanged(appContext)
+    }
+
+    suspend fun setHomeStyle(style: Int) {
+        require(style == STYLE_MODERN || style == STYLE_CLASSIC)
+        appContext.weatherDataStore.edit { it[KEY_HOME_STYLE] = style }
     }
 
     fun setTempUnitAsync(unit: Int) {
@@ -112,10 +124,13 @@ class WeatherSettings private constructor(context: Context) {
 
     companion object {
         val KEY_TEMP_UNIT = intPreferencesKey("temp_unit")
+        val KEY_HOME_STYLE = intPreferencesKey("home_style")
         // Keep the persisted key stable so existing development installs are not prompted again.
         private val KEY_STARTUP_NOTICE_ACCEPTED = booleanPreferencesKey("privacy_accepted")
         const val UNIT_CELSIUS = 1
         const val UNIT_FAHRENHEIT = 2
+        const val STYLE_MODERN = 0
+        const val STYLE_CLASSIC = 1
         private const val WIDGET_CITY_KEY_PREFIX = "weather_widget_city_"
 
         @Volatile

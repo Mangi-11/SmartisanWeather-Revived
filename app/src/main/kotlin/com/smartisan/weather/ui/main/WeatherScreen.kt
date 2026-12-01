@@ -97,6 +97,7 @@ import com.smartisan.weather.R
 import com.smartisan.weather.data.model.Observe
 import com.smartisan.weather.data.model.SavedCity
 import com.smartisan.weather.data.model.Weather
+import com.smartisan.weather.data.settings.WeatherSettings
 import com.smartisan.weather.custom.NightWeatherActionDrawable
 import com.smartisan.weather.ui.components.WeatherDrawable
 import com.smartisan.weather.ui.components.WeatherText
@@ -120,7 +121,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sign
 
-private data class WeatherPage(
+internal data class WeatherPage(
     val city: SavedCity?,
     val weather: Weather?,
     val isCelsius: Boolean,
@@ -131,7 +132,7 @@ private data class WeatherPage(
     val key: String get() = city?.locationKey.orEmpty()
 }
 
-private data class WeatherDeparture(val fromKey: String, val toKey: String, val offset: Float)
+internal data class WeatherDeparture(val fromKey: String, val toKey: String, val offset: Float)
 
 /** Pure Compose weather page; all data mutations and navigation belong to the host. */
 @Composable
@@ -145,6 +146,7 @@ fun WeatherScreen(
     onOpenAlerts: (SavedCity, Weather) -> Unit,
     onLocate: () -> Unit,
     onOpenSource: (String) -> Unit,
+    onSelectStyle: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val page = WeatherPage(state.currentCity, state.currentWeather, state.isCelsius, state.isLoading || state.isLocating, state.error, state.currentCity?.let { state.loadVersions[it.locationKey] } ?: 0)
@@ -160,6 +162,7 @@ fun WeatherScreen(
     var direction by remember { mutableIntStateOf(1) }
     var departure by remember { mutableStateOf<WeatherDeparture?>(null) }
     var settle by remember { mutableStateOf<Job?>(null) }
+    var showStyleDialog by remember { mutableStateOf(false) }
     val latestState by rememberUpdatedState(state)
     val latestSelect by rememberUpdatedState(onSelectCity)
     val tracker = remember { VelocityTracker() }
@@ -236,90 +239,183 @@ fun WeatherScreen(
         nestedPagingEligible = false
         departure = null
     }
+
+    val pagerModifier = Modifier
+        .testTag("weather_city_pager")
+        .onSizeChanged { width = it.width.coerceAtLeast(1) }
+        .nestedScroll(hourlyBoundaryConnection)
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                nestedPagingEligible = true
+                var pointer = down.id
+                var previous = down.position
+                var displacement = Offset.Zero
+                var dragging = false
+                var childOwnsGesture = false
+                var released = false
+                tracker.resetTracking()
+                tracker.addPosition(down.uptimeMillis, down.position)
+                try {
+                    while (true) {
+                        val initial = awaitPointerEvent(PointerEventPass.Initial)
+                        val cancelledUp = initial.changes.firstOrNull { it.id == pointer }?.let { !it.pressed && it.isConsumed } == true
+                        val event = awaitPointerEvent()
+                        var change = event.changes.firstOrNull { it.id == pointer } ?: break
+                        // Keep observing release/cancel after a LazyRow consumes a drag:
+                        // a zero-velocity nested fling also happens on CANCEL and cannot commit a city.
+                        if (change.isConsumed) childOwnsGesture = true
+                        if (!change.pressed) {
+                            val replacement = event.changes.firstOrNull { it.pressed }
+                            if (replacement == null) {
+                                if (dragging || nestedPaging) settlePage(cancelledUp)
+                                nestedPaging = false
+                                nestedPagingEligible = false
+                                released = true
+                                break
+                            }
+                            pointer = replacement.id
+                            previous = replacement.position
+                            change = replacement
+                            tracker.resetTracking()
+                        }
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        val delta = change.position - previous
+                        displacement += delta
+                        previous = change.position
+                        if (childOwnsGesture) continue
+                        if (!dragging) {
+                            // Original paging slop and 2:1 horizontal intent protect vertical scrolling.
+                            if (abs(displacement.x) > pagingSlop && abs(displacement.x) * 0.5f > abs(displacement.y)) {
+                                settle?.cancel()
+                                dragging = true
+                                dragPage(displacement.x - sign(displacement.x) * pagingSlop)
+                                change.consume()
+                            } else if (abs(displacement.y) > pagingSlop) break
+                        } else {
+                            dragPage(delta.x)
+                            change.consume()
+                        }
+                    }
+                } finally {
+                    if ((dragging || nestedPaging) && !released) {
+                        nestedPaging = false
+                        nestedPagingEligible = false
+                        settlePage(true)
+                    }
+                }
+            }
+        }
+        .semantics {
+            customActions = buildList {
+                if (state.currentIndex > 0) add(CustomAccessibilityAction("上一个城市") { onSelectCity(state.currentIndex - 1); true })
+                if (state.currentIndex < state.cities.lastIndex) add(CustomAccessibilityAction("下一个城市") { onSelectCity(state.currentIndex + 1); true })
+            }
+        }
+
+    Crossfade(
+        targetState = state.homeStyle,
+        modifier = modifier.fillMaxSize(),
+        animationSpec = tween(250),
+        label = "home style",
+    ) { style ->
+        if (style == WeatherSettings.STYLE_CLASSIC) {
+            ClassicWeatherContent(
+                state = state,
+                page = page,
+                direction = direction,
+                drag = { drag },
+                fadeDistance = fadeDistance,
+                departure = departure,
+                pagerModifier = pagerModifier,
+                onSelectCity = onSelectCity,
+                onRefresh = onRefresh,
+                onToggleUnit = onToggleUnit,
+                onAddCity = onAddCity,
+                onManageCities = onManageCities,
+                onOpenAlerts = onOpenAlerts,
+                onLocate = onLocate,
+                onOpenSource = onOpenSource,
+                onOpenSettings = { showStyleDialog = true },
+            )
+        } else {
+            ModernWeatherContent(
+                state = state,
+                page = page,
+                theme = theme,
+                direction = direction,
+                drag = { drag },
+                fadeDistance = fadeDistance,
+                departure = departure,
+                pagerModifier = pagerModifier,
+                onSelectCity = onSelectCity,
+                onRefresh = onRefresh,
+                onToggleUnit = onToggleUnit,
+                onAddCity = onAddCity,
+                onManageCities = onManageCities,
+                onOpenAlerts = onOpenAlerts,
+                onLocate = onLocate,
+                onOpenSource = onOpenSource,
+                onOpenSettings = { showStyleDialog = true },
+            )
+        }
+    }
+
+    if (showStyleDialog) {
+        WeatherStyleDialog(
+            currentStyle = state.homeStyle,
+            onDismiss = { showStyleDialog = false },
+            onConfirm = { style ->
+                showStyleDialog = false
+                if (style != state.homeStyle) onSelectStyle(style)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ModernWeatherContent(
+    state: WeatherUiState,
+    page: WeatherPage,
+    theme: ThemeBean,
+    direction: Int,
+    drag: () -> Float,
+    fadeDistance: Float,
+    departure: WeatherDeparture?,
+    pagerModifier: Modifier,
+    onSelectCity: (Int) -> Unit,
+    onRefresh: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onAddCity: () -> Unit,
+    onManageCities: () -> Unit,
+    onOpenAlerts: (SavedCity, Weather) -> Unit,
+    onLocate: () -> Unit,
+    onOpenSource: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier.fillMaxSize()) {
         Crossfade(theme.getBgRes(), Modifier.fillMaxSize(), animationSpec = tween(400, 100), label = "weather background") { background ->
             Box(Modifier.fillMaxSize().weatherDrawableBackground(background))
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
             BoxWithConstraints(
-                Modifier.widthIn(max = 480.dp).fillMaxSize().clipToBounds().testTag("weather_city_pager").onSizeChanged { width = it.width.coerceAtLeast(1) }
-                    .nestedScroll(hourlyBoundaryConnection)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            nestedPagingEligible = true
-                            var pointer = down.id
-                            var previous = down.position
-                            var displacement = Offset.Zero
-                            var dragging = false
-                            var childOwnsGesture = false
-                            var released = false
-                            tracker.resetTracking()
-                            tracker.addPosition(down.uptimeMillis, down.position)
-                            try {
-                                while (true) {
-                                    val initial = awaitPointerEvent(PointerEventPass.Initial)
-                                    val cancelledUp = initial.changes.firstOrNull { it.id == pointer }?.let { !it.pressed && it.isConsumed } == true
-                                    val event = awaitPointerEvent()
-                                    var change = event.changes.firstOrNull { it.id == pointer } ?: break
-                                    // Keep observing release/cancel after a LazyRow consumes a drag:
-                                    // a zero-velocity nested fling also happens on CANCEL and cannot commit a city.
-                                    if (change.isConsumed) childOwnsGesture = true
-                                    if (!change.pressed) {
-                                        val replacement = event.changes.firstOrNull { it.pressed }
-                                        if (replacement == null) {
-                                            if (dragging || nestedPaging) settlePage(cancelledUp)
-                                            nestedPaging = false
-                                            nestedPagingEligible = false
-                                            released = true
-                                            break
-                                        }
-                                        pointer = replacement.id
-                                        previous = replacement.position
-                                        change = replacement
-                                        tracker.resetTracking()
-                                    }
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    val delta = change.position - previous
-                                    displacement += delta
-                                    previous = change.position
-                                    if (childOwnsGesture) continue
-                                    if (!dragging) {
-                                        // Original paging slop and 2:1 horizontal intent protect vertical scrolling.
-                                        if (abs(displacement.x) > pagingSlop && abs(displacement.x) * 0.5f > abs(displacement.y)) {
-                                            settle?.cancel()
-                                            dragging = true
-                                            dragPage(displacement.x - sign(displacement.x) * pagingSlop)
-                                            change.consume()
-                                        } else if (abs(displacement.y) > pagingSlop) break
-                                    } else {
-                                        dragPage(delta.x)
-                                        change.consume()
-                                    }
-                                }
-                            } finally {
-                                if ((dragging || nestedPaging) && !released) {
-                                    nestedPaging = false
-                                    nestedPagingEligible = false
-                                    settlePage(true)
-                                }
-                            }
-                        }
-                    }
-                    .semantics {
-                        customActions = buildList {
-                            if (state.currentIndex > 0) add(CustomAccessibilityAction("上一个城市") { onSelectCity(state.currentIndex - 1); true })
-                            if (state.currentIndex < state.cities.lastIndex) add(CustomAccessibilityAction("下一个城市") { onSelectCity(state.currentIndex + 1); true })
-                        }
-                    },
+                pagerModifier.widthIn(max = 480.dp).fillMaxSize().clipToBounds(),
             ) {
                 val compact = maxHeight < 500.dp
                 val rootScroll = rememberScrollState()
                 Column(if (compact) Modifier.fillMaxSize().verticalScroll(rootScroll) else Modifier.fillMaxSize()) {
-                    PageLayer(page, direction, { drag }, fadeDistance, departure, Modifier.fillMaxWidth().height(48.dp)) { snapshot ->
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            WeatherText(cityTitle(snapshot.city), Modifier.padding(horizontal = 24.dp), color = colorResource(R.color.item_pager_title_tex_color), fontSize = weatherDpTextSize(18f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.fillMaxWidth().height(48.dp)) {
+                        PageLayer(page, direction, drag, fadeDistance, departure, Modifier.fillMaxSize()) { snapshot ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                WeatherText(cityTitle(snapshot.city), Modifier.padding(horizontal = 52.dp), color = colorResource(R.color.item_pager_title_tex_color), fontSize = weatherDpTextSize(18f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
+                        WeatherSettingsButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
+                            nightTint = if (ThemeUtils.isNightMode(LocalContext.current)) colorResource(R.color.title_bar_icon_normal) else null,
+                        )
                     }
                     WeatherDrawable(R.drawable.line, null, Modifier.align(Alignment.CenterHorizontally).width(dimensionResource(R.dimen.vp_top_box_line_width)))
                     WeatherActions(theme, page.isCelsius, page.loading, page.city != null, onToggleUnit, onRefresh, onAddCity, onManageCities)
@@ -327,7 +423,7 @@ fun WeatherScreen(
                         Crossfade(theme.getInfoBgRes(), Modifier.matchParentSize(), tween(200), label = "weather card") { resource ->
                             Box(Modifier.fillMaxSize().weatherDrawableBackground(resource).weatherDrawableBackground(R.drawable.weather_top_card_scrim))
                         }
-                        PageLayer(page, direction, { drag }, fadeDistance, departure, Modifier.fillMaxWidth().heightIn(min = 206.67.dp)) { snapshot ->
+                        PageLayer(page, direction, drag, fadeDistance, departure, Modifier.fillMaxWidth().heightIn(min = 206.67.dp)) { snapshot ->
                             if (snapshot.weather?.isComplete == true) {
                                 WeatherObservation(snapshot, onOpenAlerts)
                             } else {
@@ -340,7 +436,7 @@ fun WeatherScreen(
                         Crossfade(theme.getForecastBgRes(), Modifier.matchParentSize(), tween(200), label = "forecast card") { resource ->
                             Box(Modifier.fillMaxSize().weatherDrawableBackground(resource))
                         }
-                        PageLayer(page, direction, { drag }, fadeDistance, departure, Modifier.fillMaxSize()) { snapshot ->
+                        PageLayer(page, direction, drag, fadeDistance, departure, Modifier.fillMaxSize()) { snapshot ->
                             snapshot.weather?.takeIf { it.isComplete }?.let { weather ->
                                 key(snapshot.key) { WeatherForecast(weather, snapshot.isCelsius, snapshot.version, onOpenSource) }
                             }
@@ -354,7 +450,7 @@ fun WeatherScreen(
 }
 
 @Composable
-private fun PageLayer(
+internal fun PageLayer(
     page: WeatherPage,
     direction: Int,
     drag: () -> Float,
@@ -581,7 +677,7 @@ private fun CityIndicators(cities: List<SavedCity>, current: Int, onSelect: (Int
     }
 }
 
-private fun cityTitle(city: SavedCity?): String {
+internal fun cityTitle(city: SavedCity?): String {
     city ?: return "天气"
     val name = Utility.fristCharToUpdderCase(city.displayName)
     val parent = city.locationParentName.ifBlank { city.province }
