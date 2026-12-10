@@ -1,6 +1,12 @@
 package com.smartisan.weather.ui.main
 
 import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -68,10 +74,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -117,6 +128,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -1374,13 +1386,17 @@ private fun ClassicMainTemperature(
                     rollingUp = !isCelsius
                     rolling = true
                     if (unitChanged) {
-                        unitAlpha.animateTo(0f, tween(50, easing = WeatherDecelerate))
+                        launch {
+                            unitAlpha.animateTo(0f, tween(50, easing = WeatherDecelerate))
+                            displayedUnitIsCelsius = isCelsius
+                        }
                     } else {
                         unitAlpha.snapTo(0f)
+                        displayedUnitIsCelsius = isCelsius
                     }
-                    displayedUnitIsCelsius = isCelsius
                     progress.snapTo(0f)
                     progress.animateTo(1f, tween(1_400, easing = ClassicOvershoot))
+                    displayedUnitIsCelsius = isCelsius
                     rolling = false
                     unitAlpha.animateTo(1f, tween(if (unitChanged) 300 else 50, easing = WeatherDecelerate))
                 } else {
@@ -1402,8 +1418,17 @@ private fun ClassicMainTemperature(
         }
     }
 
+    val resources = LocalResources.current
     val crispPainters = (0..9).map { rememberWeatherDrawablePainter(ClassicWeatherResources.crispDigit(it)) }
     val crispMinus = rememberWeatherDrawablePainter(ClassicWeatherResources.crispMinus())
+    // Pre-bake 6.0.3 SmartisanShadow (Gaussian blur matching styles.xml shadowRadius=10px, shadowDy=20px)
+    // once per resource so the soft drop shadow moves continuously with the digits during the roll.
+    val crispShadowBitmaps = remember(resources) {
+        (0..9).map { buildSoftDigitShadow(resources, ClassicWeatherResources.crispDigit(it), blurRadiusPx = 10f) }
+    }
+    val crispMinusShadow = remember(resources) {
+        buildSoftDigitShadow(resources, ClassicWeatherResources.crispMinus(), blurRadiusPx = 10f)
+    }
     val stage1Painters = (0..9).map { rememberWeatherDrawablePainter(ClassicWeatherResources.blurDigit(it, 1)) }
     val stage2Painters = (0..9).map { rememberWeatherDrawablePainter(ClassicWeatherResources.blurDigit(it, 2)) }
     val stage1Minus = rememberWeatherDrawablePainter(ClassicWeatherResources.blurMinus(1))
@@ -1449,36 +1474,76 @@ private fun ClassicMainTemperature(
         val crispMinusW = (18.33f * scale).dp.toPx()
         val crispMinusAdvance = (17f * scale).dp.toPx()
         val crispTopInSlot = (slotHeight - crispDigitH) * 0.5f // 6.25.dp * scale -> glyph top at 20.4.dp * scale
-        val shadowDy1 = (3.2f * scale).dp.toPx()
-        val shadowDy2 = (5.2f * scale).dp.toPx()
+        val softShadowDy = (6.0f * scale).dp.toPx()
+        val fallbackShadowDy1 = (3.2f * scale).dp.toPx()
+        val fallbackShadowDy2 = (5.2f * scale).dp.toPx()
 
         fun drawCrispBitmapNumber(value: Int, y: Float) {
             if (y >= slotHeight || y <= -slotHeight) return
             val baseY = y + crispTopInSlot
             val digits = abs(value).toString()
 
-            fun drawPass(offsetY: Float, filter: ColorFilter) {
-                var x = 0f
-                if (value < 0) {
-                    translate(left = x, top = baseY + offsetY) {
-                        with(crispMinus) { draw(Size(crispMinusW, crispDigitH), colorFilter = filter) }
+            // Always draw the drop shadow (both while rolling and at rest) so it glides seamlessly
+            // with the outgoing and incoming digits instead of popping in on the last frame.
+            var shadowX = 0f
+            if (value < 0) {
+                if (crispMinusShadow != null) {
+                    val padPx = crispMinusShadow.padPx * (crispDigitH / crispMinusShadow.srcHeight)
+                    drawImage(
+                        image = crispMinusShadow.bitmap,
+                        dstOffset = IntOffset((shadowX - padPx).roundToInt(), (baseY + softShadowDy - padPx).roundToInt()),
+                        dstSize = IntSize((crispMinusW + padPx * 2f).roundToInt(), (crispDigitH + padPx * 2f).roundToInt()),
+                        colorFilter = shadowPrimaryFilter,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                } else {
+                    translate(left = shadowX, top = baseY + fallbackShadowDy2) {
+                        with(crispMinus) { draw(Size(crispMinusW, crispDigitH), colorFilter = shadowSecondaryFilter) }
                     }
-                    x += crispMinusAdvance
-                }
-                digits.forEach { ch ->
-                    val painter = crispPainters[ch.digitToInt()]
-                    translate(left = x, top = baseY + offsetY) {
-                        with(painter) { draw(Size(crispDigitW, crispDigitH), colorFilter = filter) }
+                    translate(left = shadowX, top = baseY + fallbackShadowDy1) {
+                        with(crispMinus) { draw(Size(crispMinusW, crispDigitH), colorFilter = shadowPrimaryFilter) }
                     }
-                    x += crispAdvance
                 }
+                shadowX += crispMinusAdvance
+            }
+            digits.forEach { ch ->
+                val idx = ch.digitToInt()
+                val shadow = crispShadowBitmaps[idx]
+                if (shadow != null) {
+                    val padPx = shadow.padPx * (crispDigitH / shadow.srcHeight)
+                    drawImage(
+                        image = shadow.bitmap,
+                        dstOffset = IntOffset((shadowX - padPx).roundToInt(), (baseY + softShadowDy - padPx).roundToInt()),
+                        dstSize = IntSize((crispDigitW + padPx * 2f).roundToInt(), (crispDigitH + padPx * 2f).roundToInt()),
+                        colorFilter = shadowPrimaryFilter,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                } else {
+                    val painter = crispPainters[idx]
+                    translate(left = shadowX, top = baseY + fallbackShadowDy2) {
+                        with(painter) { draw(Size(crispDigitW, crispDigitH), colorFilter = shadowSecondaryFilter) }
+                    }
+                    translate(left = shadowX, top = baseY + fallbackShadowDy1) {
+                        with(painter) { draw(Size(crispDigitW, crispDigitH), colorFilter = shadowPrimaryFilter) }
+                    }
+                }
+                shadowX += crispAdvance
             }
 
-            if (!rolling) {
-                drawPass(shadowDy2, shadowSecondaryFilter)
-                drawPass(shadowDy1, shadowPrimaryFilter)
+            var x = 0f
+            if (value < 0) {
+                translate(left = x, top = baseY) {
+                    with(crispMinus) { draw(Size(crispMinusW, crispDigitH), colorFilter = crispTintFilter) }
+                }
+                x += crispMinusAdvance
             }
-            drawPass(0f, crispTintFilter)
+            digits.forEach { ch ->
+                val painter = crispPainters[ch.digitToInt()]
+                translate(left = x, top = baseY) {
+                    with(painter) { draw(Size(crispDigitW, crispDigitH), colorFilter = crispTintFilter) }
+                }
+                x += crispAdvance
+            }
         }
 
         val mohuSlotHeight = (65f * scale).dp.toPx()
@@ -1556,13 +1621,14 @@ private fun ClassicMainTemperature(
             drawCrispBitmapNumber(target, shakePx)
         }
 
-        // 20.dp top & bottom fading edge applied only while rolling so resting shadows never clip
+        // Soft top/bottom fading edges strictly outside the resting digit + shadow band (12..65.dp),
+        // so the settled last frame is pixel-identical before and after `rolling` becomes false.
         if (rolling) {
             drawRect(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    (20f / 75f) to Color.Black,
-                    (55f / 75f) to Color.Black,
+                    (12f / 75f) to Color.Black,
+                    (65f / 75f) to Color.Black,
                     1f to Color.Transparent,
                 ),
                 blendMode = BlendMode.DstIn,
@@ -1584,6 +1650,38 @@ private fun ClassicMainTemperature(
             }
         }
     }
+}
+
+private class SoftDigitShadow(
+    val bitmap: ImageBitmap,
+    val srcHeight: Int,
+    val padPx: Int,
+)
+
+private fun buildSoftDigitShadow(
+    resources: Resources,
+    @DrawableRes resId: Int,
+    blurRadiusPx: Float,
+): SoftDigitShadow? {
+    val options = BitmapFactory.Options().apply { inScaled = false }
+    val source = BitmapFactory.decodeResource(resources, resId, options) ?: return null
+    val alpha = source.extractAlpha()
+    val srcHeight = source.height.coerceAtLeast(1)
+    source.recycle()
+    val pad = ceil(blurRadiusPx * 2f).toInt().coerceAtLeast(4)
+    val output = Bitmap.createBitmap(
+        alpha.width + pad * 2,
+        alpha.height + pad * 2,
+        Bitmap.Config.ARGB_8888,
+    )
+    val canvas = android.graphics.Canvas(output)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        maskFilter = BlurMaskFilter(blurRadiusPx.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+    }
+    canvas.drawBitmap(alpha, pad.toFloat(), pad.toFloat(), paint)
+    alpha.recycle()
+    return SoftDigitShadow(output.asImageBitmap(), srcHeight, pad)
 }
 
 /**

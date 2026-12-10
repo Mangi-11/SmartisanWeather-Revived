@@ -177,9 +177,9 @@ internal object ClassicWeatherPalettes {
         alertIconTint = Color(0xFFD9534F),
         alertText = Color(0xFFB94A48),
         accent = Color(0xFFE05A2B),
-        // #9A000000 over #EEEEEF card surface equals RGB(94, 94, 95), matching classic_temp_type_c.png
+        // #9A000000 over #EEEEEF card surface equals RGB(94, 94, 95), matching classic_temp_type_c
         digitTint = Color(0xFF5E5F5F),
-        digitShadowPrimary = Color(0x16000000),
+        digitShadowPrimary = Color(0x1E000000),
         digitShadowSecondary = Color(0x0B000000),
         settingsIconTint = null,
         indicatorSelectedFilter = null,
@@ -205,7 +205,7 @@ internal object ClassicWeatherPalettes {
         alertText = Color(0xFFFF887A),
         accent = Color(0xFFFF7433),
         digitTint = Color(0xFFF0F2F5),
-        digitShadowPrimary = Color(0x42000000),
+        digitShadowPrimary = Color(0x52000000),
         digitShadowSecondary = Color(0x22000000),
         settingsIconTint = Color(0xFFD2D3D5),
         indicatorSelectedFilter = DarkIndicatorSelectedFilter,
