@@ -1,13 +1,28 @@
 package com.smartisan.weather.ui.main
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,16 +30,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.smartisan.weather.R
 import com.smartisan.weather.data.model.DailyForecast
-import com.smartisan.weather.data.model.Observe
 import com.smartisan.weather.data.model.HourForecast
+import com.smartisan.weather.data.model.Observe
 import com.smartisan.weather.data.model.SavedCity
 import com.smartisan.weather.data.model.Weather
 import com.smartisan.weather.data.settings.WeatherSettings
 import com.smartisan.weather.ui.saveVerificationScreenshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -137,7 +155,7 @@ class WeatherScreenTest {
         compose.waitForIdle()
         saveVerificationScreenshot("weather_style_dialog")
         compose.onNodeWithTag("weather_style_confirm").performClick()
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(350)
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(WeatherSettings.STYLE_CLASSIC, state.homeStyle) }
         compose.onNodeWithTag("classic_top_card_more").assertIsDisplayed()
@@ -164,7 +182,7 @@ class WeatherScreenTest {
         compose.waitForIdle()
         saveVerificationScreenshot("classic_home_page1")
 
-        // Flip top card to Page 2 and back
+        // Transition top card to Page 2 and back
         compose.onNodeWithTag("classic_top_card_more").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("classic_top_card_back").assertIsDisplayed()
@@ -194,6 +212,162 @@ class WeatherScreenTest {
         compose.onNodeWithText("上海").assertIsDisplayed()
     }
 
+    @Test
+    fun classicProportionsAdaptFrom16x9ToTall20x9WithoutStretchedActionVoids() {
+        var tallViewport by mutableStateOf(false)
+        val state = classicSampleState().copy(homeStyle = WeatherSettings.STYLE_CLASSIC)
+        compose.setContent {
+            val boxModifier = if (tallViewport) {
+                Modifier.size(411.dp, 862.dp)
+            } else {
+                Modifier.size(360.dp, 600.dp)
+            }
+            // Consume host Activity system-bar safeDrawing insets so the synthetic 600.dp (16:9)
+            // and 862.dp (20:9) safe viewports are measured directly without subtracting real bars.
+            Box(boxModifier.consumeWindowInsets(WindowInsets.safeDrawing)) {
+                WeatherScreen(
+                    state = state,
+                    onSelectCity = {},
+                    onRefresh = {},
+                    onToggleUnit = {},
+                    onAddCity = {},
+                    onManageCities = {},
+                    onOpenAlerts = { _, _ -> },
+                    onLocate = {},
+                    onOpenSource = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        val density = compose.density.density
+        val card16x9Bounds = compose.onNodeWithTag("classic_top_card").fetchSemanticsNode().boundsInRoot
+        val forecast16x9Bounds = compose.onNodeWithTag("classic_forecast_card").fetchSemanticsNode().boundsInRoot
+        val interGap16x9Dp = (forecast16x9Bounds.top - card16x9Bounds.bottom) / density
+        assertTrue("16:9 inter-card gap should stay cohesive, got $interGap16x9Dp dp", interGap16x9Dp in 14f..21f)
+
+        compose.runOnIdle { tallViewport = true }
+        compose.waitForIdle()
+        val switch20x9Bounds = compose.onNodeWithTag("weather_temperature_unit").fetchSemanticsNode().boundsInRoot
+        val card20x9Bounds = compose.onNodeWithTag("classic_top_card").fetchSemanticsNode().boundsInRoot
+        val forecast20x9Bounds = compose.onNodeWithTag("classic_forecast_card").fetchSemanticsNode().boundsInRoot
+        val switchToCardGapDp = (card20x9Bounds.top - switch20x9Bounds.bottom) / density
+        val interGap20x9Dp = (forecast20x9Bounds.top - card20x9Bounds.bottom) / density
+
+        assertTrue("20:9 action-to-card gap must not stretch into a void, got $switchToCardGapDp dp", switchToCardGapDp < 26f)
+        assertTrue("20:9 inter-card gap must stay tight, got $interGap20x9Dp dp", interGap20x9Dp in 15f..23f)
+        assertTrue("20:9 top card should expand harmoniously", card20x9Bounds.height > card16x9Bounds.height)
+        assertTrue("20:9 forecast card should expand harmoniously", forecast20x9Bounds.height > forecast16x9Bounds.height)
+    }
+
+    @Test
+    fun classicDetailAndHourlyTogglesPersistAcrossConfigurationRecreation() {
+        val state = classicSampleState().copy(homeStyle = WeatherSettings.STYLE_CLASSIC)
+        var savedState = emptyMap<String, List<Any?>>()
+        var registry by mutableStateOf(SaveableStateRegistry(savedState) { true })
+        var mounted by mutableStateOf(true)
+
+        compose.setContent {
+            if (mounted) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    WeatherScreen(
+                        state = state,
+                        onSelectCity = {},
+                        onRefresh = {},
+                        onToggleUnit = {},
+                        onAddCity = {},
+                        onManageCities = {},
+                        onOpenAlerts = { _, _ -> },
+                        onLocate = {},
+                        onOpenSource = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("classic_top_card_more").performClick()
+        compose.onNodeWithTag("classic_forecast_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("classic_top_card_back").assertIsDisplayed()
+        compose.onNodeWithText("00:00").assertIsDisplayed()
+
+        // Unmount and remount at the exact same composition call-site so currentCompositeKeyHash matches
+        compose.runOnIdle {
+            savedState = registry.performSave()
+            mounted = false
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            registry = SaveableStateRegistry(savedState) { true }
+            mounted = true
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("classic_top_card_back").assertIsDisplayed()
+        compose.onNodeWithText("65%").assertIsDisplayed()
+        compose.onNodeWithText("00:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun classicDarkModeRendersCharcoalChassisAndHandlesMidFlightInteractionReversals() {
+        var state by mutableStateOf(classicSampleState().copy(homeStyle = WeatherSettings.STYLE_CLASSIC))
+        val baseContext = compose.activity
+        val nightConfig = Configuration(baseContext.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        }
+        val nightContext = baseContext.createConfigurationContext(nightConfig)
+
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalContext provides nightContext,
+                LocalConfiguration provides nightConfig,
+                LocalResources provides nightContext.resources,
+            ) {
+                Box(Modifier.testTag("classic_dark_host")) {
+                    WeatherScreen(
+                        state = state,
+                        onSelectCity = { state = state.copy(currentIndex = it) },
+                        onRefresh = {},
+                        onToggleUnit = { state = state.copy(isCelsius = !state.isCelsius) },
+                        onAddCity = {},
+                        onManageCities = {},
+                        onOpenAlerts = { _, _ -> },
+                        onLocate = {},
+                        onOpenSource = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        saveVerificationScreenshot("classic_home_dark")
+
+        // Verify Classic Dark Mode actually paints a dark charcoal chassis (NOT light #F8F8F8)
+        val pixels = compose.onNodeWithTag("classic_dark_host").captureToImage().toPixelMap()
+        val samplePixel = pixels[4, pixels.height / 2]
+        assertTrue(
+            "Expected dark charcoal chassis pixel in Classic night mode, got $samplePixel",
+            samplePixel.red < 0.30f && samplePixel.green < 0.30f && samplePixel.blue < 0.34f,
+        )
+
+        // Rapid mid-flight reversal on forecast daily <-> hourly toggle and switch drag
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("classic_forecast_toggle").performClick()
+        compose.mainClock.advanceTimeBy(120)
+        compose.onNodeWithTag("classic_forecast_toggle").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("今天").assertIsDisplayed()
+
+        // Drag mechanical C/F switch right to Fahrenheit in dark mode
+        compose.onNodeWithTag("weather_temperature_unit").performTouchInput {
+            down(Offset(width * 0.2f, height * 0.5f))
+            moveBy(Offset(width * 0.7f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("weather_main_temperature")
+            .assertContentDescriptionEquals(compose.activity.getString(R.string.weather_f_icon_description, 73))
+    }
+
     private fun sampleState(): WeatherUiState {
         val cities = listOf(SavedCity(locationKey = "beijing", locationName = "北京"), SavedCity(locationKey = "shanghai", locationName = "上海"))
         return WeatherUiState(citiesLoaded = true, cities = cities, weathers = cities.associate { city ->
@@ -205,8 +379,8 @@ class WeatherScreenTest {
 
     private fun classicSampleState(): WeatherUiState {
         val cities = listOf(
-            SavedCity(locationKey = "dongguan", locationName = "东莞", sortOrder = 0),
-            SavedCity(locationKey = "shanghai", locationName = "上海", sortOrder = 1),
+            SavedCity(locationKey = "dongguan", locationName = "东莞", sortOrder = 1),
+            SavedCity(locationKey = "shanghai", locationName = "上海", sortOrder = 2),
         )
         return WeatherUiState(
             citiesLoaded = true,

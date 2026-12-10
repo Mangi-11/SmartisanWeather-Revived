@@ -2,9 +2,10 @@ package com.smartisan.weather.ui.main
 
 import androidx.annotation.DrawableRes
 import com.smartisan.weather.R
+import com.smartisan.weather.custom.TemperatureDrawableResources
 import com.smartisan.weather.util.WeatherCodeMapping
 
-/** Maps weather codes, AQI levels, and motion-blur digits to the classic 6.0.3 skeuomorphic artwork. */
+/** Maps weather codes, AQI levels, crisp digits, and motion-blur digits to the classic 6.0.3 artwork. */
 internal object ClassicWeatherResources {
 
     private data class ClassicIcons(
@@ -110,14 +111,29 @@ internal object ClassicWeatherResources {
     }
 
     @DrawableRes
+    fun crispDigit(digit: Int): Int =
+        TemperatureDrawableResources.digit(digit.coerceIn(0, 9), 0)
+
+    @DrawableRes
+    fun crispMinus(): Int =
+        TemperatureDrawableResources.minus(0)
+
+    @DrawableRes
     fun blurDigit(digit: Int, stage: Int): Int {
         val index = digit.coerceIn(0, 9)
-        return if (stage <= 1) blur1Digits[index] else blur2Digits[index]
+        return when {
+            stage <= 0 -> crispDigit(index)
+            stage == 1 -> blur1Digits[index]
+            else -> blur2Digits[index]
+        }
     }
 
     @DrawableRes
-    fun blurMinus(stage: Int): Int =
-        if (stage <= 1) R.drawable.classic_minus_1 else R.drawable.classic_minus_2
+    fun blurMinus(stage: Int): Int = when {
+        stage <= 0 -> crispMinus()
+        stage == 1 -> R.drawable.classic_minus_1
+        else -> R.drawable.classic_minus_2
+    }
 
     @DrawableRes
     fun blurStrip(digitCount: Int): Int =

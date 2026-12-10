@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smartisan.weather.ui.main.WeatherScreen
 import com.smartisan.weather.ui.navigation.toSearchLocation
@@ -124,12 +125,11 @@ class MainActivity : WeatherEdgeToEdgeActivity() {
         awaitingLocationSettings = savedInstanceState?.getBoolean("awaitingLocationSettings") ?: false
         pendingWidgetCityKey = intent.getStringExtra(WeatherWidgetProvider.EXTRA_CITY_KEY)
         setContent {
+            val uiMode = LocalConfiguration.current.uiMode
             if (weatherStarted) {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
-                LaunchedEffect(state.homeStyle) {
-                    window.setWeatherLightSystemBars(
-                        state.homeStyle == WeatherSettings.STYLE_CLASSIC || !ThemeUtils.isNightMode(this@MainActivity),
-                    )
+                LaunchedEffect(state.homeStyle, uiMode) {
+                    window.setWeatherLightSystemBars(!ThemeUtils.isNightMode(this@MainActivity))
                 }
                 WeatherScreen(
                     state = state,
@@ -150,6 +150,9 @@ class MainActivity : WeatherEdgeToEdgeActivity() {
                     }
                 }
             } else {
+                LaunchedEffect(uiMode) {
+                    window.setWeatherLightSystemBars(!ThemeUtils.isNightMode(this@MainActivity))
+                }
                 WeatherScreen(
                     state = WeatherUiState(),
                     onSelectCity = {}, onRefresh = {}, onToggleUnit = {}, onAddCity = {},

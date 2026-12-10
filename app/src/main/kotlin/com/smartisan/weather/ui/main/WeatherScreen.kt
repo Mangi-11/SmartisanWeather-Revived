@@ -11,6 +11,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -313,10 +315,18 @@ fun WeatherScreen(
             }
         }
 
-    Crossfade(
+    AnimatedContent(
         targetState = state.homeStyle,
         modifier = modifier.fillMaxSize(),
-        animationSpec = tween(250),
+        transitionSpec = {
+            (
+                fadeIn(tween(320, easing = WeatherCubicDecelerate)) +
+                    scaleIn(initialScale = 0.975f, animationSpec = tween(320, easing = WeatherCubicDecelerate))
+                ) togetherWith (
+                fadeOut(tween(220, easing = WeatherDecelerate)) +
+                    scaleOut(targetScale = 1.015f, animationSpec = tween(220, easing = WeatherDecelerate))
+                ) using SizeTransform(clip = false)
+        },
         label = "home style",
     ) { style ->
         if (style == WeatherSettings.STYLE_CLASSIC) {
