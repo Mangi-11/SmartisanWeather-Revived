@@ -20,7 +20,28 @@ android {
         versionCode = 4
         versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
 
+    androidResources {
+        localeFilters += listOf("zh", "zh-rCN", "en", "ja", "ja-rJP")
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/*.version",
+                "META-INF/androidx.*.version",
+                "META-INF/kotlinx_*.version",
+                "DebugProbesKt.bin",
+                "kotlin/**/*.kotlin_builtins",
+                "kotlin-tooling-metadata.json",
+            )
+        }
     }
 
     buildTypes {

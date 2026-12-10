@@ -1,5 +1,6 @@
 package com.smartisan.weather.ui.main
 
+import android.graphics.BitmapFactory
 import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -59,10 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -431,7 +437,7 @@ private fun ModernWeatherContent(
                     WeatherActions(theme, page.isCelsius, page.loading, page.city != null, onToggleUnit, onRefresh, onAddCity, onManageCities)
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 206.67.dp)) {
                         Crossfade(theme.getInfoBgRes(), Modifier.matchParentSize(), tween(200), label = "weather card") { resource ->
-                            Box(Modifier.fillMaxSize().weatherDrawableBackground(resource).weatherDrawableBackground(R.drawable.weather_top_card_scrim))
+                            Box(Modifier.fillMaxSize().weatherTopCardBackground(resource).weatherDrawableBackground(R.drawable.weather_top_card_scrim))
                         }
                         PageLayer(page, direction, drag, fadeDistance, departure, Modifier.fillMaxWidth().heightIn(min = 206.67.dp)) { snapshot ->
                             if (snapshot.weather?.isComplete == true) {
@@ -683,6 +689,68 @@ private fun CityIndicators(cities: List<SavedCity>, current: Int, onSelect: (Int
             Image(rememberWeatherDrawablePainter(resource), city.displayName,
                 Modifier.padding(horizontal = 2.5.dp).size(12.dp).clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(index) },
                 colorFilter = if (ThemeUtils.isNightMode(LocalContext.current)) ColorFilter.tint(colorResource(if (index == current) R.color.page_indicator_selected else R.color.page_indicator_normal)) else null)
+        }
+    }
+}
+
+@Composable
+private fun Modifier.weatherTopCardBackground(resId: Int): Modifier {
+    val resources = LocalResources.current
+    val bitmap = remember(resources, resId) {
+        val options = BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.decodeResource(resources, resId, options)?.asImageBitmap()
+    } ?: return this.weatherDrawableBackground(resId)
+    val stretchEnd = remember(resId) {
+        when (resId) {
+            R.drawable.bg_weather_info_sunny,
+            R.drawable.bg_weather_info_foggy,
+            R.drawable.bg_weather_info_sandstorm -> 504
+            R.drawable.bg_weather_info_error -> 519
+            R.drawable.bg_weather_info_snow -> 536
+            else -> 918
+        }
+    }
+    return this.drawBehind {
+        val dstW = size.width.toInt().coerceAtLeast(1)
+        val dstH = size.height.toInt().coerceAtLeast(1)
+        val srcW = bitmap.width
+        val srcH = bitmap.height
+        val srcLeft = 90.coerceAtMost(srcW / 3)
+        val srcRightStart = stretchEnd.coerceIn(srcLeft + 1, srcW - 1)
+        val srcRight = srcW - srcRightStart
+        val scale = dstH.toFloat() / srcH.toFloat()
+        val dstLeft = (srcLeft * scale).toInt().coerceIn(0, dstW / 2)
+        val dstRight = (srcRight * scale).toInt().coerceIn(0, dstW - dstLeft)
+        val dstMid = (dstW - dstLeft - dstRight).coerceAtLeast(0)
+        if (dstLeft > 0) {
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset(0, 0),
+                srcSize = IntSize(srcLeft, srcH),
+                dstOffset = IntOffset(0, 0),
+                dstSize = IntSize(dstLeft, dstH),
+                filterQuality = FilterQuality.High,
+            )
+        }
+        if (dstMid > 0) {
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset(srcLeft, 0),
+                srcSize = IntSize(srcRightStart - srcLeft, srcH),
+                dstOffset = IntOffset(dstLeft, 0),
+                dstSize = IntSize(dstMid, dstH),
+                filterQuality = FilterQuality.High,
+            )
+        }
+        if (dstRight > 0) {
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset(srcRightStart, 0),
+                srcSize = IntSize(srcRight, srcH),
+                dstOffset = IntOffset(dstLeft + dstMid, 0),
+                dstSize = IntSize(dstRight, dstH),
+                filterQuality = FilterQuality.High,
+            )
         }
     }
 }
