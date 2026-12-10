@@ -270,7 +270,7 @@ internal fun ClassicWeatherContent(
                         }
                     }
 
-                    // Cohesive diptych inter-card gap (14..20.dp)
+                    // Cohesive diptych inter-card gap (14..24.5.dp)
                     Spacer(Modifier.height(metrics.interCardGap))
 
                     // Bottom 5-Column Forecast Card (Daily <-> Hourly staggered ClassicOvershoot)
@@ -307,9 +307,12 @@ internal fun ClassicWeatherContent(
                         Spacer(Modifier.height(metrics.postCardAirHeight))
                     }
 
-                    // Grounded bottom city-indicator dock
+                    // Grounded bottom city-indicator dock coupled to the bottom forecast card
                     Box(
-                        Modifier.fillMaxWidth().height(metrics.footerHeight),
+                        Modifier
+                            .fillMaxWidth()
+                            .height(metrics.footerHeight)
+                            .testTag("classic_footer_dock"),
                         contentAlignment = Alignment.Center,
                     ) {
                         ClassicCityIndicators(
@@ -318,6 +321,10 @@ internal fun ClassicWeatherContent(
                             palette = palette,
                             onSelect = onSelectCity,
                         )
+                    }
+
+                    if (metrics.bottomChinHeight > 0.dp) {
+                        Spacer(Modifier.height(metrics.bottomChinHeight))
                     }
                 }
             }
@@ -950,13 +957,12 @@ private fun ClassicObservationPage1(
                 )
             }
         } else {
-            // classic_seperator.png (31x494) has 35px top vs 5px bottom transparent margin; -3.dp centers it
+            // classic_seperator.png (31x494) has symmetric 35px top and 35px bottom visible margins (y=35..458)
             WeatherDrawable(
                 R.drawable.classic_seperator,
                 null,
                 Modifier
                     .padding(start = metrics.separatorStartMargin)
-                    .offset(y = (-3).dp)
                     .width(10.33.dp)
                     .height(metrics.separatorHeight)
                     .graphicsLayer {
@@ -967,10 +973,17 @@ private fun ClassicObservationPage1(
             )
         }
 
+        val alerts = remember(weather.alert.infos) { weather.alert.infos.filter { it.content.isNotBlank() } }
+        val showAlerts = alerts.isNotEmpty() && page.city != null
+        val cScale = metrics.contentScale
+        // Counter-balance ClassicMainTemperature's built-in top roll margin so the visible
+        // digit-to-timestamp stack sits optically centered alongside the weather glyph & separator.
+        val rightStackBottomOpticalPad = (if (showAlerts) 4f * cScale else 10f * cScale).dp
+
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = metrics.page1RightStartPadding)
+                .padding(start = metrics.page1RightStartPadding, bottom = rightStackBottomOpticalPad)
                 .graphicsLayer {
                     alpha = pageAlpha
                     translationX = -slideSpanPx * 0.88f * transitionProgress
@@ -984,14 +997,15 @@ private fun ClassicObservationPage1(
                     isCelsius = page.isCelsius,
                     refreshVersion = page.version,
                     palette = palette,
+                    scale = cScale,
                     modifier = Modifier.padding(start = 2.dp),
                 )
             } else {
                 WeatherText(
                     "—",
-                    Modifier.height(75.dp),
+                    Modifier.height((75f * cScale).dp),
                     color = palette.primaryText,
-                    fontSize = weatherDpTextSize(48f),
+                    fontSize = weatherDpTextSize(48f * cScale),
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -999,7 +1013,7 @@ private fun ClassicObservationPage1(
                 Utility.getWeatherDescByCode(context, weather.themeCode),
                 Modifier.padding(start = 4.dp, top = 2.dp),
                 color = palette.primaryText,
-                fontSize = weatherDpTextSize(12f),
+                fontSize = weatherDpTextSize(12f * cScale),
                 fontWeight = FontWeight.Medium,
             )
             val aqiText = weather.observe.aqi.ifBlank { weather.airQuality.aqiValue }
@@ -1009,22 +1023,22 @@ private fun ClassicObservationPage1(
                     stringResource(R.string.weather_pager_aqi_text) + aqiText,
                     Modifier.padding(start = 4.dp, top = metrics.page1MetaSpacing),
                     color = palette.primaryText,
-                    fontSize = weatherDpTextSize(12f),
+                    fontSize = weatherDpTextSize(12f * cScale),
                     fontWeight = FontWeight.Medium,
                 )
                 Box(
                     Modifier
                         .padding(start = 4.dp, top = metrics.page1MetaSpacing + 1.dp)
                         .weatherDrawableBackground(ClassicWeatherResources.getPollutionBg(aqiNumber))
-                        .widthIn(min = 20.dp)
-                        .height(14.5.dp)
-                        .padding(horizontal = 4.5.dp),
+                        .widthIn(min = (20f * cScale).dp)
+                        .height((14.5f * cScale).dp)
+                        .padding(horizontal = (4.5f * cScale).dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     WeatherText(
                         stringResource(Utility.getAQIResId(context, aqiText)),
                         color = Color.White,
-                        fontSize = weatherDpTextSize(9f),
+                        fontSize = weatherDpTextSize(9f * cScale),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
@@ -1036,11 +1050,11 @@ private fun ClassicObservationPage1(
                 stringResource(R.string.weather_pager_update_text, update),
                 Modifier.padding(start = 4.dp, top = metrics.page1MetaSpacing + 2.dp),
                 color = palette.secondaryText,
-                fontSize = weatherDpTextSize(10f),
+                fontSize = weatherDpTextSize(10f * cScale),
                 maxLines = 1,
             )
-            val alerts = weather.alert.infos.filter { it.content.isNotBlank() }
-            if (alerts.isNotEmpty() && page.city != null) {
+            if (showAlerts) {
+                val city = requireNotNull(page.city)
                 var alertIndex by remember(alerts) { mutableIntStateOf(0) }
                 LaunchedEffect(alerts, lifecycle) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1053,7 +1067,7 @@ private fun ClassicObservationPage1(
                 Row(
                     Modifier
                         .padding(start = 4.dp, top = metrics.page1MetaSpacing + 1.dp)
-                        .clickable { onOpenAlerts(page.city, weather) },
+                        .clickable { onOpenAlerts(city, weather) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
@@ -1323,6 +1337,7 @@ private fun ClassicMainTemperature(
     isCelsius: Boolean,
     refreshVersion: Long,
     palette: ClassicWeatherPalette,
+    scale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val target = if (isCelsius) tempC else tempF
@@ -1408,11 +1423,11 @@ private fun ClassicMainTemperature(
     // Crisp digit bitmap width = 30.dp with -1.5.dp tracking (28.5.dp advance); minus = 18.33.dp (17.dp advance)
     fun digitWidthDp(value: Int): Float {
         val count = abs(value).toString().length
-        val digitsW = if (count <= 0) 0f else count * 28.5f + 1.5f
-        return digitsW + if (value < 0) 17f else 0f
+        val digitsW = if (count <= 0) 0f else (count * 28.5f + 1.5f) * scale
+        return digitsW + if (value < 0) 17f * scale else 0f
     }
 
-    val canvasWidth = max(digitWidthDp(start), max(digitWidthDp(end), digitWidthDp(target))) + 30f
+    val canvasWidth = max(digitWidthDp(start), max(digitWidthDp(end), digitWidthDp(target))) + 30f * scale
     val temperatureDescription = stringResource(
         if (isCelsius) R.string.weather_c_icon_description else R.string.weather_f_icon_description,
         target,
@@ -1421,21 +1436,21 @@ private fun ClassicMainTemperature(
     Canvas(
         modifier
             .width(canvasWidth.dp)
-            .height(75.dp)
+            .height((75f * scale).dp)
             .clipToBounds()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .testTag("weather_main_temperature")
             .semantics { contentDescription = temperatureDescription },
     ) {
-        val slotHeight = size.height // 75.dp
-        val crispDigitW = 30.dp.toPx()
-        val crispDigitH = 62.5.dp.toPx()
-        val crispAdvance = 28.5.dp.toPx()
-        val crispMinusW = 18.33.dp.toPx()
-        val crispMinusAdvance = 17.dp.toPx()
-        val crispTopInSlot = (slotHeight - crispDigitH) * 0.5f // 6.25.dp -> glyph top at 20.4.dp
-        val shadowDy1 = 3.2.dp.toPx()
-        val shadowDy2 = 5.2.dp.toPx()
+        val slotHeight = size.height // 75.dp * scale
+        val crispDigitW = (30f * scale).dp.toPx()
+        val crispDigitH = (62.5f * scale).dp.toPx()
+        val crispAdvance = (28.5f * scale).dp.toPx()
+        val crispMinusW = (18.33f * scale).dp.toPx()
+        val crispMinusAdvance = (17f * scale).dp.toPx()
+        val crispTopInSlot = (slotHeight - crispDigitH) * 0.5f // 6.25.dp * scale -> glyph top at 20.4.dp * scale
+        val shadowDy1 = (3.2f * scale).dp.toPx()
+        val shadowDy2 = (5.2f * scale).dp.toPx()
 
         fun drawCrispBitmapNumber(value: Int, y: Float) {
             if (y >= slotHeight || y <= -slotHeight) return
@@ -1466,9 +1481,9 @@ private fun ClassicMainTemperature(
             drawPass(0f, crispTintFilter)
         }
 
-        val mohuSlotHeight = 65.dp.toPx()
-        val blurStreakHeight = 362.dp.toPx()
-        val totalBlurTravel = slotHeight + mohuSlotHeight * 4f + blurStreakHeight * 2f // 1059.dp
+        val mohuSlotHeight = (65f * scale).dp.toPx()
+        val blurStreakHeight = (362f * scale).dp.toPx()
+        val totalBlurTravel = slotHeight + mohuSlotHeight * 4f + blurStreakHeight * 2f // 1059.dp * scale
 
         fun drawBlurredBitmapNumber(value: Int, y: Float, stage: Int) {
             if (y >= slotHeight || y + mohuSlotHeight <= 0f) return
@@ -1477,20 +1492,20 @@ private fun ClassicMainTemperature(
             val filter = palette.blurDigitColorFilter
             var x = 0f
             if (value < 0) {
-                val mw = 14.5.dp.toPx()
-                val mh = (if (stage <= 1) 8.5.dp else 11.dp).toPx()
+                val mw = (14.5f * scale).dp.toPx()
+                val mh = ((if (stage <= 1) 8.5f else 11f) * scale).dp.toPx()
                 translate(left = x, top = y + (mohuSlotHeight - mh) * 0.5f) {
                     with(minus) { draw(Size(mw, mh), colorFilter = filter) }
                 }
-                x += 17.dp.toPx()
+                x += (17f * scale).dp.toPx()
             }
             abs(value).toString().forEach { ch ->
                 translate(left = x, top = y) {
                     with(painters[ch.digitToInt()]) {
-                        draw(Size(30.dp.toPx(), mohuSlotHeight), colorFilter = filter)
+                        draw(Size((30f * scale).dp.toPx(), mohuSlotHeight), colorFilter = filter)
                     }
                 }
-                x += 28.5.dp.toPx()
+                x += (28.5f * scale).dp.toPx()
             }
         }
 
@@ -1510,9 +1525,9 @@ private fun ClassicMainTemperature(
                 val y = streakStart + idx * blurStreakHeight - scroll
                 if (y < slotHeight && y + blurStreakHeight > 0f) {
                     val count = abs(value).toString().length
-                    val signOffset = if (value < 0) 17.dp.toPx() else 0f
+                    val signOffset = if (value < 0) (17f * scale).dp.toPx() else 0f
                     val painter = if (count <= 1) oneBlur else multiBlur
-                    val bw = if (count <= 1) 24.dp.toPx() else (count * 29.5f).dp.toPx()
+                    val bw = ((if (count <= 1) 24f else count * 29.5f) * scale).dp.toPx()
                     translate(left = signOffset, top = y) {
                         with(painter) {
                             draw(
@@ -1537,7 +1552,7 @@ private fun ClassicMainTemperature(
                 if (s in 0..steps) drawCrispBitmapNumber(start + dir * s, (s - position) * slotHeight)
             }
         } else {
-            val shakePx = with(density) { (if (animating) shake.value else 0f).dp.toPx() }
+            val shakePx = with(density) { ((if (animating) shake.value else 0f) * scale).dp.toPx() }
             drawCrispBitmapNumber(target, shakePx)
         }
 
@@ -1557,12 +1572,12 @@ private fun ClassicMainTemperature(
         // classic_temp_type_c/f (32.33 x 31.0 dp): glyph sits at x = 7.0..25.7.dp, y = 0.33..13.7.dp.
         // top = 19.5.dp aligns degree ring flush with digit cap-top (20.4.dp); left = digitsEnd - 4.5.dp
         // cancels the bitmap's 7.0.dp left padding for crisp Smartisan degree kerning.
-        val unitLeft = (digitWidthDp(target) - 4.5f).dp.toPx()
-        val unitShakePx = if (!rolling && animating) with(density) { shake.value.dp.toPx() } else 0f
-        translate(left = unitLeft, top = 19.5.dp.toPx() + unitShakePx) {
+        val unitLeft = (digitWidthDp(target) - 4.5f * scale).dp.toPx()
+        val unitShakePx = if (!rolling && animating) with(density) { (shake.value * scale).dp.toPx() } else 0f
+        translate(left = unitLeft, top = (19.5f * scale).dp.toPx() + unitShakePx) {
             with(unitPainter) {
                 draw(
-                    size = Size(32.33.dp.toPx(), 31.dp.toPx()),
+                    size = Size((32.33f * scale).dp.toPx(), (31f * scale).dp.toPx()),
                     alpha = if (animating) unitAlpha.value else 1f,
                     colorFilter = palette.blurDigitColorFilter,
                 )
@@ -1573,7 +1588,7 @@ private fun ClassicMainTemperature(
 
 /**
  * Classic 6.0.3 bottom 5-column forecast card: 5-day summary <-> 5-hour forecast with
- * full-card-travel (`~133..260.dp`) 350ms staggered `ClassicOvershoot` row transitions
+ * full-card-travel (`~133..201.dp`) 350ms staggered `ClassicOvershoot` row transitions
  * (0 / 44 / 70ms matching `integers.xml`), unclipped `34.67x48.dp` icon shadows, and 300ms C/F roll.
  */
 @Composable
@@ -1635,6 +1650,7 @@ private fun ClassicForecastCard(
     val showDailyLayer = !showHourly || transition.isRunning
     val showHourlyLayer = showHourly || transition.isRunning
     val verticalPad = metrics.forecastVerticalPadding
+    val fScale = metrics.forecastScale
 
     // Clip ONLY once at the card interior (1.dp inside border) so 48.dp icon shadows are never sliced!
     Box(
@@ -1654,6 +1670,7 @@ private fun ClassicForecastCard(
                     days = days,
                     locale = locale,
                     palette = palette,
+                    scale = fScale,
                     canToggle = hours.isNotEmpty(),
                     onToggle = { if (hours.isNotEmpty()) showHourly = true },
                     modifier = Modifier
@@ -1664,6 +1681,7 @@ private fun ClassicForecastCard(
                 DailyIconRow(
                     days = days,
                     palette = palette,
+                    scale = fScale,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1673,6 +1691,7 @@ private fun ClassicForecastCard(
                     days = days,
                     isCelsius = isCelsius,
                     palette = palette,
+                    scale = fScale,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1708,6 +1727,7 @@ private fun ClassicForecastCard(
                 HourlyHeaderRow(
                     hours = hours,
                     palette = palette,
+                    scale = fScale,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1716,6 +1736,7 @@ private fun ClassicForecastCard(
                 HourlyIconRow(
                     hours = hours,
                     palette = palette,
+                    scale = fScale,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1725,6 +1746,7 @@ private fun ClassicForecastCard(
                     hours = hours,
                     isCelsius = isCelsius,
                     palette = palette,
+                    scale = fScale,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -1753,6 +1775,7 @@ private fun DailyHeaderRow(
     days: List<DailyForecast>,
     locale: Locale,
     palette: ClassicWeatherPalette,
+    scale: Float,
     canToggle: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1773,7 +1796,7 @@ private fun DailyHeaderRow(
                         WeatherText(
                             stringResource(R.string.weather_current_day_text),
                             color = palette.primaryText,
-                            fontSize = weatherDpTextSize(12f),
+                            fontSize = weatherDpTextSize(12f * scale),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
@@ -1783,7 +1806,7 @@ private fun DailyHeaderRow(
                             Image(
                                 painter = rememberWeatherDrawablePainter(R.drawable.classic_details_arrow_down),
                                 contentDescription = null,
-                                modifier = Modifier.size(18.33.dp, 11.dp),
+                                modifier = Modifier.size((18.33f * scale).dp, (11f * scale).dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = palette.glyphColorFilter,
                             )
@@ -1793,7 +1816,7 @@ private fun DailyHeaderRow(
                     WeatherText(
                         classicWeekday(day, locale),
                         color = palette.mutedText,
-                        fontSize = weatherDpTextSize(12f),
+                        fontSize = weatherDpTextSize(12f * scale),
                         maxLines = 1,
                     )
                 }
@@ -1806,6 +1829,7 @@ private fun DailyHeaderRow(
 private fun DailyIconRow(
     days: List<DailyForecast>,
     palette: ClassicWeatherPalette,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1817,7 +1841,7 @@ private fun DailyIconRow(
                         ClassicWeatherResources.getLittleShadowIcon(day.weatherCodeAm, isNight = false),
                     ),
                     contentDescription = Utility.getWeatherDescByCode(context, day.weatherCodeAm),
-                    modifier = Modifier.requiredSize(34.67.dp, 48.dp),
+                    modifier = Modifier.requiredSize((34.67f * scale).dp, (48f * scale).dp),
                     contentScale = ContentScale.Fit,
                     colorFilter = palette.glyphColorFilter,
                 )
@@ -1831,6 +1855,7 @@ private fun DailyTempRow(
     days: List<DailyForecast>,
     isCelsius: Boolean,
     palette: ClassicWeatherPalette,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -1845,14 +1870,14 @@ private fun DailyTempRow(
                         fahrenheit = day.lowTempF.classicDegree(),
                         isCelsius = isCelsius,
                         color = palette.forecastLowText,
-                        size = 12f,
+                        size = 12f * scale,
                     )
                     SmallTemperature(
                         celsius = day.highTempC.classicDegree(),
                         fahrenheit = day.highTempF.classicDegree(),
                         isCelsius = isCelsius,
                         color = palette.forecastHighText,
-                        size = 12f,
+                        size = 12f * scale,
                     )
                 }
             }
@@ -1864,6 +1889,7 @@ private fun DailyTempRow(
 private fun HourlyHeaderRow(
     hours: List<WeatherHourItem>,
     palette: ClassicWeatherPalette,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -1872,7 +1898,7 @@ private fun HourlyHeaderRow(
                 WeatherText(
                     item.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",
                     color = palette.secondaryText,
-                    fontSize = weatherDpTextSize(12f),
+                    fontSize = weatherDpTextSize(12f * scale),
                     maxLines = 1,
                 )
                 if (index < hours.lastIndex) {
@@ -1892,6 +1918,7 @@ private fun HourlyHeaderRow(
 private fun HourlyIconRow(
     hours: List<WeatherHourItem>,
     palette: ClassicWeatherPalette,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1904,7 +1931,7 @@ private fun HourlyIconRow(
                         ClassicWeatherResources.getLittleShadowIcon(item.code, item.night),
                     ),
                     contentDescription = Utility.getWeatherDescByCode(context, item.code),
-                    modifier = Modifier.requiredSize(34.67.dp, 48.dp),
+                    modifier = Modifier.requiredSize((34.67f * scale).dp, (48f * scale).dp),
                     contentScale = ContentScale.Fit,
                     colorFilter = if (isSunEvent) palette.sunriseIconColorFilter else palette.glyphColorFilter,
                 )
@@ -1918,6 +1945,7 @@ private fun HourlyTempRow(
     hours: List<WeatherHourItem>,
     isCelsius: Boolean,
     palette: ClassicWeatherPalette,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -1933,7 +1961,7 @@ private fun HourlyTempRow(
                     fahrenheit = sunLabel ?: item.fahrenheit,
                     isCelsius = isCelsius,
                     color = palette.hourlyTempText,
-                    size = 12f,
+                    size = 12f * scale,
                 )
             }
         }

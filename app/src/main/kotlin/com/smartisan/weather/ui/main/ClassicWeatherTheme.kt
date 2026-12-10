@@ -234,18 +234,21 @@ internal data class ClassicLayoutMetrics(
     val bottomCardHeight: Dp,
     val postCardAirHeight: Dp,
     val footerHeight: Dp,
+    val bottomChinHeight: Dp,
     val tallFactor: Float,
     val wideFactor: Float,
 ) {
-    val largeIconSize: Dp get() = lerp(150.dp, 174.dp, tallFactor)
-    val largeIconStartMargin: Dp get() = lerp(15.dp, 21.dp, maxOf(tallFactor * 0.7f, wideFactor))
-    val separatorStartMargin: Dp get() = lerp(8.dp, 13.dp, maxOf(tallFactor * 0.6f, wideFactor))
-    val separatorHeight: Dp get() = lerp(164.67.dp, 218.dp, tallFactor)
-    val page1RightStartPadding: Dp get() = lerp(13.dp, 17.dp, maxOf(tallFactor * 0.6f, wideFactor))
-    val page1MetaSpacing: Dp get() = lerp(3.dp, 5.5.dp, tallFactor)
-    val page2BackButtonWidth: Dp get() = lerp(67.dp, 83.dp, maxOf(tallFactor * 0.6f, wideFactor))
-    val page2RowSpacing: Dp get() = lerp(5.dp, 10.dp, tallFactor)
-    val forecastVerticalPadding: Dp get() = ((bottomCardHeight - 136.dp) * 0.24f).coerceIn(8.dp, 34.dp)
+    val contentScale: Float get() = 1f + 0.13f * tallFactor
+    val forecastScale: Float get() = 1f + 0.09f * tallFactor
+    val largeIconSize: Dp get() = lerp(150.dp, 170.dp, tallFactor)
+    val largeIconStartMargin: Dp get() = lerp(15.dp, 20.dp, wideFactor)
+    val separatorStartMargin: Dp get() = lerp(8.dp, 12.dp, wideFactor)
+    val separatorHeight: Dp get() = lerp(164.67.dp, 202.dp, tallFactor)
+    val page1RightStartPadding: Dp get() = lerp(13.dp, 16.5.dp, wideFactor)
+    val page1MetaSpacing: Dp get() = lerp(3.dp, 5.dp, tallFactor)
+    val page2BackButtonWidth: Dp get() = lerp(67.dp, 81.dp, wideFactor)
+    val page2RowSpacing: Dp get() = lerp(5.dp, 8.5.dp, tallFactor)
+    val forecastVerticalPadding: Dp get() = ((bottomCardHeight - 136.dp) * 0.23f).coerceIn(8.dp, 22.dp)
 
     companion object {
         private val HeaderHeight = 49.33.dp // 48.dp title bar + 1.33.dp bevel hairline
@@ -263,6 +266,7 @@ internal data class ClassicLayoutMetrics(
                     bottomCardHeight = 160.dp,
                     postCardAirHeight = 0.dp,
                     footerHeight = 52.dp,
+                    bottomChinHeight = 0.dp,
                     tallFactor = 0f,
                     wideFactor = wideFactor,
                 )
@@ -286,29 +290,47 @@ internal data class ClassicLayoutMetrics(
                     bottomCardHeight = bottomCard,
                     postCardAirHeight = 0.dp,
                     footerHeight = footer,
+                    bottomChinHeight = 0.dp,
                     tallFactor = 0f,
                     wideFactor = wideFactor,
                 )
             }
 
-            // Above 600.dp: keep header/action bar crisp & bounded (68..72.dp), keep inter-card
-            // gap tight (17..20.dp), and expand diptych card heights within balanced optical bounds.
+            // Above 600.dp (18.5:9 .. 21:9 tall phones & large screens):
+            // 1. Scale card heights moderately (~300..308.dp top, ~222..228.dp bottom on 20:9) while
+            //    proportionally scaling inner glyphs & bitmap digits (1.13x / 1.09x) so cards stay crisp
+            //    horizontal rectangles (~1.22..1.34 aspect) with zero hollow inner bands.
+            // 2. Keep city indicator dots coupled to the bottom card (~46..50.dp below card) and distribute
+            //    outer chassis breathing room symmetrically across topAir, preCardGap, and bottomChin so
+            //    every margin flows ~42..54.dp with zero bottom desert.
             val rawExtra = maxHeight - 600.dp
-            val cardExtra = rawExtra.coerceAtMost(290.dp)
-            val overflowExtra = (rawExtra - 290.dp).coerceAtLeast(0.dp)
+            val cardExtra = rawExtra.coerceAtMost(270.dp)
+            val cardWidth = (maxWidth - 36.dp).coerceAtLeast(280.dp)
 
-            val topAir = (cardExtra * 0.024f).coerceAtMost(6.dp) + overflowExtra * 0.35f
-            val actionBar = 68.dp + (cardExtra * 0.015f).coerceAtMost(4.dp)
-            val preCard = (cardExtra * 0.028f).coerceAtMost(8.dp)
-            val topCard = 242.dp + cardExtra * 0.455f
-            val interGap = 17.dp + (cardExtra * 0.011f).coerceAtMost(3.dp)
-            val bottomCard = 168.dp + cardExtra * 0.365f
-            val tallFactor = ((topCard - 242.dp) / 125.dp).coerceIn(0f, 1f)
+            val actionBar = 68.dp - (cardExtra * 0.048f).coerceAtMost(12.dp)
+            val baseTopAir = (cardExtra * 0.132f).coerceAtMost(35.dp)
+            val basePreCard = (cardExtra * 0.128f).coerceAtMost(34.dp)
 
-            val usedBeforeFooter = HeaderHeight + topAir + actionBar + preCard + topCard + interGap + bottomCard
-            val remaining = (maxHeight - usedBeforeFooter).coerceAtLeast(48.dp)
-            val postCardAir = overflowExtra * 0.25f
-            val footer = (remaining - postCardAir).coerceAtLeast(48.dp)
+            val maxTopCardByWidth = (cardWidth * 0.82f).coerceAtLeast(242.dp)
+            val topCard = (242.dp + cardExtra * 0.245f).coerceAtMost(maxTopCardByWidth)
+            val interGap = 17.dp + (cardExtra * 0.042f).coerceAtMost(11.dp)
+            val maxBottomCardByWidth = (cardWidth * 0.61f).coerceAtLeast(168.dp)
+            val bottomCard = (168.dp + cardExtra * 0.228f).coerceAtMost(maxBottomCardByWidth)
+            val tallFactor = ((topCard - 242.dp) / 64.dp).coerceIn(0f, 1f)
+
+            val baseUsed = HeaderHeight + baseTopAir + actionBar + basePreCard + topCard + interGap + bottomCard
+            val baseRemaining = (maxHeight - baseUsed).coerceAtLeast(48.dp)
+            val footerBar = 48.dp
+            val freeLower = (baseRemaining - footerBar).coerceAtLeast(0.dp)
+
+            // Keep dots coupled ~22..26.dp below bottomCard (center at ~46..50.dp); if ultra-tall / narrow
+            // viewports leave >84.dp of free lower space, share the overflow symmetrically with upper air.
+            val lowerOverflow = (freeLower - 60.dp).coerceAtLeast(0.dp)
+            val topAir = baseTopAir + lowerOverflow * 0.34f
+            val preCard = basePreCard + lowerOverflow * 0.22f
+            val adjustedFreeLower = (freeLower - lowerOverflow * 0.56f).coerceAtLeast(0.dp)
+            val postCardAir = (adjustedFreeLower * 0.44f).coerceAtMost(26.dp)
+            val bottomChin = (adjustedFreeLower - postCardAir).coerceAtLeast(0.dp)
 
             return ClassicLayoutMetrics(
                 scrollable = false,
@@ -319,7 +341,8 @@ internal data class ClassicLayoutMetrics(
                 interCardGap = interGap,
                 bottomCardHeight = bottomCard,
                 postCardAirHeight = postCardAir,
-                footerHeight = footer,
+                footerHeight = footerBar,
+                bottomChinHeight = bottomChin,
                 tallFactor = tallFactor,
                 wideFactor = wideFactor,
             )

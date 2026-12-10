@@ -214,17 +214,12 @@ class WeatherScreenTest {
 
     @Test
     fun classicProportionsAdaptFrom16x9ToTall20x9WithoutStretchedActionVoids() {
-        var tallViewport by mutableStateOf(false)
+        var viewport by mutableStateOf(360.dp to 600.dp)
         val state = classicSampleState().copy(homeStyle = WeatherSettings.STYLE_CLASSIC)
         compose.setContent {
-            val boxModifier = if (tallViewport) {
-                Modifier.size(411.dp, 862.dp)
-            } else {
-                Modifier.size(360.dp, 600.dp)
-            }
             // Consume host Activity system-bar safeDrawing insets so the synthetic 600.dp (16:9)
-            // and 862.dp (20:9) safe viewports are measured directly without subtracting real bars.
-            Box(boxModifier.consumeWindowInsets(WindowInsets.safeDrawing)) {
+            // and 852..862.dp (20:9) safe viewports are measured directly without subtracting real bars.
+            Box(Modifier.size(viewport.first, viewport.second).consumeWindowInsets(WindowInsets.safeDrawing)) {
                 WeatherScreen(
                     state = state,
                     onSelectCity = {},
@@ -242,21 +237,41 @@ class WeatherScreenTest {
         val density = compose.density.density
         val card16x9Bounds = compose.onNodeWithTag("classic_top_card").fetchSemanticsNode().boundsInRoot
         val forecast16x9Bounds = compose.onNodeWithTag("classic_forecast_card").fetchSemanticsNode().boundsInRoot
+        val aspect16x9 = card16x9Bounds.width / card16x9Bounds.height
         val interGap16x9Dp = (forecast16x9Bounds.top - card16x9Bounds.bottom) / density
+        assertTrue("16:9 top card must remain horizontal, got $aspect16x9", aspect16x9 >= 1.30f)
         assertTrue("16:9 inter-card gap should stay cohesive, got $interGap16x9Dp dp", interGap16x9Dp in 14f..21f)
 
-        compose.runOnIdle { tallViewport = true }
-        compose.waitForIdle()
-        val switch20x9Bounds = compose.onNodeWithTag("weather_temperature_unit").fetchSemanticsNode().boundsInRoot
-        val card20x9Bounds = compose.onNodeWithTag("classic_top_card").fetchSemanticsNode().boundsInRoot
-        val forecast20x9Bounds = compose.onNodeWithTag("classic_forecast_card").fetchSemanticsNode().boundsInRoot
-        val switchToCardGapDp = (card20x9Bounds.top - switch20x9Bounds.bottom) / density
-        val interGap20x9Dp = (forecast20x9Bounds.top - card20x9Bounds.bottom) / density
+        listOf(393.dp to 852.dp, 411.dp to 862.dp).forEach { target ->
+            compose.runOnIdle { viewport = target }
+            compose.waitForIdle()
+            val switch20x9Bounds = compose.onNodeWithTag("weather_temperature_unit").fetchSemanticsNode().boundsInRoot
+            val card20x9Bounds = compose.onNodeWithTag("classic_top_card").fetchSemanticsNode().boundsInRoot
+            val forecast20x9Bounds = compose.onNodeWithTag("classic_forecast_card").fetchSemanticsNode().boundsInRoot
+            val footer20x9Bounds = compose.onNodeWithTag("classic_footer_dock").fetchSemanticsNode().boundsInRoot
 
-        assertTrue("20:9 action-to-card gap must not stretch into a void, got $switchToCardGapDp dp", switchToCardGapDp < 26f)
-        assertTrue("20:9 inter-card gap must stay tight, got $interGap20x9Dp dp", interGap20x9Dp in 15f..23f)
-        assertTrue("20:9 top card should expand harmoniously", card20x9Bounds.height > card16x9Bounds.height)
-        assertTrue("20:9 forecast card should expand harmoniously", forecast20x9Bounds.height > forecast16x9Bounds.height)
+            val topAspect20x9 = card20x9Bounds.width / card20x9Bounds.height
+            val topCardHeightDp = card20x9Bounds.height / density
+            val forecastCardHeightDp = forecast20x9Bounds.height / density
+            val switchToCardGapDp = (card20x9Bounds.top - switch20x9Bounds.bottom) / density
+            val interGap20x9Dp = (forecast20x9Bounds.top - card20x9Bounds.bottom) / density
+            val dotCenterY = (footer20x9Bounds.top + footer20x9Bounds.bottom) * 0.5f
+            val dotBelowForecastDp = (dotCenterY - forecast20x9Bounds.bottom) / density
+            val viewportHeightPx = target.second.value * density
+            val dotAboveBottomDp = (viewportHeightPx - dotCenterY) / density
+
+            assertTrue("20:9 top card must remain a crisp horizontal rectangle (>=1.20), got $topAspect20x9", topAspect20x9 >= 1.20f)
+            assertTrue("20:9 top card height must avoid hollow stretching, got $topCardHeightDp dp", topCardHeightDp in 288f..314f)
+            assertTrue("20:9 forecast card height must stay substantial, got $forecastCardHeightDp dp", forecastCardHeightDp in 212f..234f)
+            assertTrue("20:9 action-to-card breathing room must stay poised, got $switchToCardGapDp dp", switchToCardGapDp in 26f..48f)
+            assertTrue("20:9 inter-card gap must keep calm gallery rhythm, got $interGap20x9Dp dp", interGap20x9Dp in 24f..31f)
+            assertTrue("20:9 top card should scale gently over 16:9", card20x9Bounds.height > card16x9Bounds.height)
+            assertTrue("20:9 forecast card should scale gently over 16:9", forecast20x9Bounds.height > forecast16x9Bounds.height)
+            assertTrue(
+                "20:9 city indicators must stay coupled to bottom card without a large void, got $dotBelowForecastDp / $dotAboveBottomDp dp",
+                dotBelowForecastDp in 38f..56f && dotAboveBottomDp in 46f..86f,
+            )
+        }
     }
 
     @Test

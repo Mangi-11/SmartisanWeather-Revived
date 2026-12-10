@@ -90,32 +90,70 @@ class ClassicWeatherResourcesTest {
 
         val classic16x9 = ClassicLayoutMetrics.calculate(maxWidth = 360.dp, maxHeight = 600.dp)
         assertFalse(classic16x9.scrollable)
+        assertEquals(0f, classic16x9.topAirHeight.value, 0.01f)
+        assertEquals(0f, classic16x9.preCardGap.value, 0.01f)
         assertEquals(242f, classic16x9.topCardHeight.value, 0.5f)
         assertEquals(168f, classic16x9.bottomCardHeight.value, 0.5f)
         assertEquals(68f, classic16x9.actionBarHeight.value, 0.5f)
         assertEquals(17f, classic16x9.interCardGap.value, 0.5f)
+        assertEquals(150f, classic16x9.largeIconSize.value, 0.1f)
+        assertEquals(164.67f, classic16x9.separatorHeight.value, 0.1f)
 
-        // Medium_Phone 1080x2400 @ 420dpi (~411.4 x 862 dp safe area)
-        val tall20x9 = ClassicLayoutMetrics.calculate(maxWidth = 411.4.dp, maxHeight = 862.dp)
+        // Narrow tall 20:9 phone (360x780dp) stays guarded as a horizontal rectangle (>= 1.20x)
+        val narrowTall = ClassicLayoutMetrics.calculate(maxWidth = 360.dp, maxHeight = 780.dp)
+        val narrowAspect = (360f - 36f) / narrowTall.topCardHeight.value
+        assertTrue("Expected horizontal narrow-tall card aspect >= 1.20, got $narrowAspect", narrowAspect >= 1.20f)
+
+        // Standard 393dp-wide 20:9 phones (393x852dp)
+        val tall393 = ClassicLayoutMetrics.calculate(maxWidth = 393.dp, maxHeight = 852.dp)
+        assertFalse(tall393.scrollable)
+        val aspect393 = (393f - 36f) / tall393.topCardHeight.value
+        assertTrue("Expected 393x852 top card aspect in 1.20..1.35, got $aspect393", aspect393 in 1.20f..1.35f)
+        assertTrue(tall393.topCardHeight in 288.dp..308.dp)
+        assertTrue(tall393.bottomCardHeight in 212.dp..228.dp)
+        assertTrue(tall393.topAirHeight in 28.dp..48.dp)
+        assertTrue(tall393.actionBarHeight in 55.dp..60.dp)
+        assertTrue(tall393.preCardGap in 26.dp..44.dp)
+        assertTrue(tall393.interCardGap in 25.dp..30.dp)
+        assertTrue(tall393.contentScale in 1.09f..1.14f)
+        assertTrue(tall393.forecastScale in 1.06f..1.10f)
+
+        // Flagship 20:9 phone (~411 x 862 dp safe area)
+        val tall20x9 = ClassicLayoutMetrics.calculate(maxWidth = 411.dp, maxHeight = 862.dp)
         assertFalse(tall20x9.scrollable)
-        // Action bar & inter-card gap must stay tightly bounded (never stretched into huge voids!)
-        assertTrue(tall20x9.actionBarHeight in 68.dp..72.dp)
-        assertTrue(tall20x9.interCardGap in 17.dp..20.dp)
-        // Diptych cards expand harmoniously while preserving ~1.3..1.45 top-to-bottom proportion
-        assertTrue(tall20x9.topCardHeight > 330.dp && tall20x9.topCardHeight < 380.dp)
-        assertTrue(tall20x9.bottomCardHeight > 240.dp && tall20x9.bottomCardHeight < 285.dp)
+        val aspect411 = (411f - 36f) / tall20x9.topCardHeight.value
+        assertTrue("Expected 411x862 horizontal card aspect in 1.20..1.34, got $aspect411", aspect411 in 1.20f..1.34f)
+        assertTrue(tall20x9.topCardHeight in 296.dp..312.dp)
+        assertTrue(tall20x9.bottomCardHeight in 218.dp..232.dp)
         val ratio = tall20x9.topCardHeight.value / tall20x9.bottomCardHeight.value
-        assertTrue("Expected harmonious diptych ratio, got $ratio", ratio in 1.30f..1.46f)
-        // Grounded bottom dock without a giant empty desert
-        assertTrue(tall20x9.footerHeight in 48.dp..86.dp)
-        assertTrue(tall20x9.largeIconSize > 165.dp)
+        assertTrue("Expected harmonious diptych ratio, got $ratio", ratio in 1.28f..1.42f)
+        assertTrue(tall20x9.topAirHeight in 30.dp..46.dp)
+        assertTrue(tall20x9.actionBarHeight in 55.dp..60.dp)
+        assertTrue(tall20x9.preCardGap in 28.dp..42.dp)
+        assertTrue(tall20x9.interCardGap in 25.dp..30.dp)
+        assertTrue(tall20x9.largeIconSize in 164.dp..172.dp)
+        assertTrue(tall20x9.separatorHeight in 192.dp..205.dp)
 
-        // Ultra-tall / tablet viewport caps card heights cleanly
+        // Verify balanced optical vertical center below header hairline (49.33.dp)
+        val upperZone = tall20x9.topAirHeight.value + tall20x9.actionBarHeight.value + tall20x9.preCardGap.value
+        val diptych = tall20x9.topCardHeight.value + tall20x9.interCardGap.value + tall20x9.bottomCardHeight.value
+        val opticalCenterRatio = (upperZone + diptych * 0.5f) / (862f - 49.33f)
+        assertTrue("Expected balanced ~48:52 diptych center, got $opticalCenterRatio", opticalCenterRatio in 0.46f..0.53f)
+
+        // City indicator dots stay coupled to bottom card (~42..52dp below card, NEVER a 100dp desert!)
+        val dotBelowCard = tall20x9.postCardAirHeight.value + tall20x9.footerHeight.value * 0.5f
+        val dotAboveBottom = tall20x9.footerHeight.value * 0.5f + tall20x9.bottomChinHeight.value
+        assertTrue(
+            "Expected coupled dot distance below card & balanced bottom chin, got $dotBelowCard / $dotAboveBottom",
+            dotBelowCard in 40f..54f && dotAboveBottom in 48f..78f,
+        )
+
+        // Ultra-tall / tablet viewport caps card heights & dot coupling cleanly
         val tablet = ClassicLayoutMetrics.calculate(maxWidth = 480.dp, maxHeight = 1040.dp)
-        assertTrue(tablet.topCardHeight <= 380.dp)
-        assertTrue(tablet.bottomCardHeight <= 280.dp)
-        assertTrue(tablet.actionBarHeight <= 72.dp)
-        assertTrue(tablet.interCardGap <= 20.dp)
+        assertTrue(tablet.topCardHeight <= 365.dp)
+        assertTrue(tablet.bottomCardHeight <= 275.dp)
+        assertTrue(tablet.postCardAirHeight <= 28.dp)
+        assertTrue(tablet.interCardGap <= 30.dp)
     }
 
     @Test
