@@ -9,12 +9,20 @@ import android.graphics.Paint
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -46,6 +54,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +72,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -78,9 +88,11 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,7 +110,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -1215,13 +1233,29 @@ private fun ClassicObservationPage2(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                SmallTemperature(
-                    celsius = observe.bodyFeelC.toFloatOrNull()?.let { "${observe.bodyFeelC}°" } ?: "—",
-                    fahrenheit = observe.bodyFeelF.toFloatOrNull()?.let { "${observe.bodyFeelF}°" } ?: "—",
-                    isCelsius = isCelsius,
-                    color = palette.primaryText,
-                    size = 13.5f,
-                )
+                val feelC = observe.bodyFeelC.toFloatOrNull()?.roundToInt()
+                val feelF = observe.bodyFeelF.toFloatOrNull()?.roundToInt()
+                if (feelC != null && feelF != null) {
+                    val rollPainters = rememberClassicSmallRollPainters()
+                    ClassicRollingSingleTemp(
+                        tempC = feelC,
+                        tempF = feelF,
+                        isCelsius = isCelsius,
+                        color = palette.primaryText,
+                        palette = palette,
+                        painters = rollPainters,
+                        textSizeDp = 13.5f,
+                        alignStart = true,
+                        modifier = Modifier.width(44.dp).height(28.dp),
+                    )
+                } else {
+                    WeatherText(
+                        "—",
+                        color = palette.primaryText,
+                        fontSize = weatherDpTextSize(13.5f),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             WeatherText(
                 stringResource(R.string.weather_real_feel_desc),
@@ -1718,143 +1752,145 @@ private fun ClassicForecastCard(
         }
     }
 
-    val transition = updateTransition(targetState = showHourly, label = "classic forecast toggle")
-    val row0Progress by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = 350, delayMillis = 0, easing = ClassicOvershoot) },
-        label = "forecast row0",
-    ) { if (it) 1f else 0f }
-    val row1Progress by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = 350, delayMillis = 44, easing = ClassicOvershoot) },
-        label = "forecast row1",
-    ) { if (it) 1f else 0f }
-    val row2Progress by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = 350, delayMillis = 70, easing = ClassicOvershoot) },
-        label = "forecast row2",
-    ) { if (it) 1f else 0f }
+    val hourlyBackdropProgress by animateFloatAsState(
+        targetValue = if (showHourly) 1f else 0f,
+        animationSpec = tween(durationMillis = 280, easing = WeatherCubicDecelerate),
+        label = "classic forecast hourly backdrop",
+    )
 
     SideEffect {
-        if (isActivePage) onHourlyProgress(row0Progress)
+        if (isActivePage) onHourlyProgress(hourlyBackdropProgress)
     }
 
     val toggleDesc = stringResource(if (showHourly) R.string.weather_view_forecast else R.string.weather_today_detail)
     val density = LocalDensity.current
-    var cardHeightPx by remember { mutableIntStateOf(0) }
-    val travelPx = if (cardHeightPx > 0) {
-        cardHeightPx.toFloat()
-    } else {
-        with(density) { metrics.bottomCardHeight.toPx() }
-    }
-
-    val showDailyLayer = !showHourly || transition.isRunning
-    val showHourlyLayer = showHourly || transition.isRunning
-    val verticalPad = metrics.forecastVerticalPadding
     val fScale = metrics.forecastScale
+    val verticalPad = metrics.forecastVerticalPadding
+    val exitShiftPx = with(density) { (14f * fScale).dp.roundToPx() }
+    val enterShiftPx = with(density) { (16f * fScale).dp.roundToPx() }
+    val touchInteraction = remember { MutableInteractionSource() }
+    val touchPressed by touchInteraction.collectWeatherPressedAsState()
 
-    // Clip ONLY once at the card interior (1.dp inside border) so 48.dp icon shadows are never sliced!
+    // Clip once at the card's rounded interior (1.dp inside border) so 48.dp icon shadows stay intact.
     Box(
         Modifier
             .fillMaxSize()
             .padding(1.dp)
-            .clipToBounds()
-            .onSizeChanged { cardHeightPx = it.height },
+            .clip(RoundedCornerShape(4.dp)),
     ) {
-        if (showDailyLayer) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 9.dp, vertical = verticalPad),
-            ) {
-                DailyHeaderRow(
-                    days = days,
-                    locale = locale,
-                    palette = palette,
-                    scale = fScale,
-                    canToggle = hours.isNotEmpty(),
-                    onToggle = { if (hours.isNotEmpty()) showHourly = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = -travelPx * row0Progress },
-                )
-                DailyIconRow(
-                    days = days,
-                    palette = palette,
-                    scale = fScale,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = -travelPx * row1Progress },
-                )
-                DailyTempRow(
-                    days = days,
-                    isCelsius = isCelsius,
-                    palette = palette,
-                    scale = fScale,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = -travelPx * row2Progress },
-                )
-            }
-        }
+        val enterEasing = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+        AnimatedContent(
+            targetState = showHourly,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val openingHourly = targetState
+                val enter = fadeIn(tween(durationMillis = 230, delayMillis = 85, easing = enterEasing)) +
+                    slideInVertically(tween(durationMillis = 250, delayMillis = 85, easing = enterEasing)) {
+                        if (openingHourly) -enterShiftPx else enterShiftPx
+                    } +
+                    scaleIn(
+                        tween(durationMillis = 250, delayMillis = 85, easing = enterEasing),
+                        initialScale = 0.97f,
+                    )
+                val exit = fadeOut(tween(durationMillis = 125, easing = FastOutLinearInEasing)) +
+                    slideOutVertically(tween(durationMillis = 140, easing = FastOutLinearInEasing)) {
+                        if (openingHourly) exitShiftPx else -exitShiftPx
+                    } +
+                    scaleOut(
+                        tween(durationMillis = 140, easing = FastOutLinearInEasing),
+                        targetScale = 0.97f,
+                    )
+                (enter togetherWith exit).using(SizeTransform(clip = false))
+            },
+            label = "classic forecast sheet",
+        ) { hourly ->
+            if (!hourly) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 9.dp, vertical = verticalPad),
+                ) {
+                    DailyHeaderRow(
+                        days = days,
+                        locale = locale,
+                        palette = palette,
+                        scale = fScale,
+                        canToggle = hours.isNotEmpty(),
+                        chevronPressed = touchPressed,
+                        onToggle = { if (hours.isNotEmpty()) showHourly = true },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                    DailyIconRow(
+                        days = days,
+                        palette = palette,
+                        scale = fScale,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                    DailyTempRow(
+                        days = days,
+                        isCelsius = isCelsius,
+                        palette = palette,
+                        scale = fScale,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
+            } else {
+                Box(Modifier.fillMaxSize()) {
+                    // Left `▴` arrow (`classic_details_arrow_up`: 73x33 px = 24.33x11.00 dp at start = 22.dp)
+                    Box(
+                        Modifier
+                            .padding(start = 22.dp)
+                            .width(24.33.dp)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = rememberWeatherDrawablePainter(R.drawable.classic_details_arrow_up),
+                            contentDescription = stringResource(R.string.weather_view_forecast),
+                            modifier = Modifier
+                                .size(24.33.dp, 11.dp)
+                                .graphicsLayer {
+                                    if (touchPressed) {
+                                        scaleX = 0.92f
+                                        scaleY = 0.92f
+                                        translationY = (-0.5f).dp.toPx()
+                                    }
+                                },
+                            contentScale = ContentScale.Fit,
+                            colorFilter = palette.glyphColorFilter,
+                        )
+                    }
 
-        if (showHourlyLayer) {
-            // Left `▴` arrow (`classic_details_arrow_up`: 73x33 px = 24.33x11.00 dp at start = 22.dp)
-            Box(
-                Modifier
-                    .padding(start = 22.dp)
-                    .width(24.33.dp)
-                    .fillMaxHeight()
-                    .graphicsLayer { translationY = travelPx * (1f - row0Progress) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = rememberWeatherDrawablePainter(R.drawable.classic_details_arrow_up),
-                    contentDescription = stringResource(R.string.weather_view_forecast),
-                    modifier = Modifier.size(24.33.dp, 11.dp),
-                    contentScale = ContentScale.Fit,
-                    colorFilter = palette.glyphColorFilter,
-                )
-            }
-
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 46.33.dp, end = 14.dp, top = verticalPad, bottom = verticalPad),
-            ) {
-                HourlyHeaderRow(
-                    hours = hours,
-                    palette = palette,
-                    scale = fScale,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = travelPx * (1f - row0Progress) },
-                )
-                HourlyIconRow(
-                    hours = hours,
-                    palette = palette,
-                    scale = fScale,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = travelPx * (1f - row1Progress) },
-                )
-                HourlyTempRow(
-                    hours = hours,
-                    isCelsius = isCelsius,
-                    palette = palette,
-                    scale = fScale,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .graphicsLayer { translationY = travelPx * (1f - row2Progress) },
-                )
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(start = 46.33.dp, end = 14.dp, top = verticalPad, bottom = verticalPad),
+                    ) {
+                        HourlyHeaderRow(
+                            hours = hours,
+                            palette = palette,
+                            scale = fScale,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                        HourlyIconRow(
+                            hours = hours,
+                            palette = palette,
+                            scale = fScale,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                        HourlyTempRow(
+                            hours = hours,
+                            isCelsius = isCelsius,
+                            palette = palette,
+                            scale = fScale,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                    }
+                }
             }
         }
 
         // Left touch area matching 6.0.3's hour_forecast_touch_area
-        val touchInteraction = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .width(68.dp)
@@ -1875,6 +1911,7 @@ private fun DailyHeaderRow(
     palette: ClassicWeatherPalette,
     scale: Float,
     canToggle: Boolean,
+    chevronPressed: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1904,7 +1941,15 @@ private fun DailyHeaderRow(
                             Image(
                                 painter = rememberWeatherDrawablePainter(R.drawable.classic_details_arrow_down),
                                 contentDescription = null,
-                                modifier = Modifier.size((18.33f * scale).dp, (11f * scale).dp),
+                                modifier = Modifier
+                                    .size((18.33f * scale).dp, (11f * scale).dp)
+                                    .graphicsLayer {
+                                        if (chevronPressed) {
+                                            scaleX = 0.92f
+                                            scaleY = 0.92f
+                                            translationY = 0.5f.dp.toPx()
+                                        }
+                                    },
                                 contentScale = ContentScale.Fit,
                                 colorFilter = palette.glyphColorFilter,
                             )
@@ -1956,29 +2001,20 @@ private fun DailyTempRow(
     scale: Float,
     modifier: Modifier = Modifier,
 ) {
+    val rollPainters = rememberClassicSmallRollPainters()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         days.forEach { day ->
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SmallTemperature(
-                        celsius = day.lowTempC.classicDegree(),
-                        fahrenheit = day.lowTempF.classicDegree(),
-                        isCelsius = isCelsius,
-                        color = palette.forecastLowText,
-                        size = 12f * scale,
-                    )
-                    SmallTemperature(
-                        celsius = day.highTempC.classicDegree(),
-                        fahrenheit = day.highTempF.classicDegree(),
-                        isCelsius = isCelsius,
-                        color = palette.forecastHighText,
-                        size = 12f * scale,
-                    )
-                }
-            }
+            ClassicRollingDailyTempPair(
+                lowC = day.lowTempC,
+                highC = day.highTempC,
+                lowF = day.lowTempF,
+                highF = day.highTempF,
+                isCelsius = isCelsius,
+                palette = palette,
+                painters = rollPainters,
+                scale = scale,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
     }
 }
@@ -2046,6 +2082,7 @@ private fun HourlyTempRow(
     scale: Float,
     modifier: Modifier = Modifier,
 ) {
+    val rollPainters = rememberClassicSmallRollPainters()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         hours.forEach { item ->
             val sunLabel = when (item.code) {
@@ -2053,15 +2090,443 @@ private fun HourlyTempRow(
                 "1001" -> stringResource(R.string.weather_text_1001)
                 else -> null
             }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                SmallTemperature(
-                    celsius = sunLabel ?: item.celsius,
-                    fahrenheit = sunLabel ?: item.fahrenheit,
+            val tempC = item.celsius.removeSuffix("°").toIntOrNull()
+            val tempF = item.fahrenheit.removeSuffix("°").toIntOrNull()
+            if (sunLabel != null || tempC == null || tempF == null) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    WeatherText(
+                        sunLabel ?: if (isCelsius) item.celsius else item.fahrenheit,
+                        color = palette.hourlyTempText,
+                        fontSize = weatherDpTextSize(12f * scale),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                ClassicRollingSingleTemp(
+                    tempC = tempC,
+                    tempF = tempF,
                     isCelsius = isCelsius,
                     color = palette.hourlyTempText,
-                    size = 12f * scale,
+                    palette = palette,
+                    painters = rollPainters,
+                    textSizeDp = 12f * scale,
+                    alignStart = false,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
+        }
+    }
+}
+
+private class ClassicSmallRollPainters(
+    val stage1Digits: List<Painter>,
+    val stage2Digits: List<Painter>,
+    val stage1Minus: Painter,
+    val stage2Minus: Painter,
+    val stage1Degree: Painter,
+    val stage2Degree: Painter,
+    val smallMohuBitmap: ImageBitmap?,
+)
+
+@Composable
+private fun rememberClassicSmallRollPainters(): ClassicSmallRollPainters {
+    val resources = LocalResources.current
+    val stage1Digits = (0..9).map { rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurDigit(it, 1)) }
+    val stage2Digits = (0..9).map { rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurDigit(it, 2)) }
+    val stage1Minus = rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurMinus(1))
+    val stage2Minus = rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurMinus(2))
+    val stage1Degree = rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurDegree(1))
+    val stage2Degree = rememberWeatherDrawablePainter(ClassicWeatherResources.smallBlurDegree(2))
+    val smallMohuBitmap = remember(resources) {
+        val opts = BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.decodeResource(resources, ClassicWeatherResources.smallBlurStrip(), opts)?.asImageBitmap()
+    }
+    return remember(
+        stage1Digits,
+        stage2Digits,
+        stage1Minus,
+        stage2Minus,
+        stage1Degree,
+        stage2Degree,
+        smallMohuBitmap,
+    ) {
+        ClassicSmallRollPainters(
+            stage1Digits = stage1Digits,
+            stage2Digits = stage2Digits,
+            stage1Minus = stage1Minus,
+            stage2Minus = stage2Minus,
+            stage1Degree = stage1Degree,
+            stage2Degree = stage2Degree,
+            smallMohuBitmap = smallMohuBitmap,
+        )
+    }
+}
+
+private fun DrawScope.drawSmallBlurredValue(
+    value: Int,
+    startX: Float,
+    centerY: Float,
+    stage: Int,
+    scale: Float,
+    alpha: Float,
+    painters: ClassicSmallRollPainters,
+    colorFilter: ColorFilter?,
+): Float {
+    val digitPainters = if (stage <= 1) painters.stage1Digits else painters.stage2Digits
+    val minusPainter = if (stage <= 1) painters.stage1Minus else painters.stage2Minus
+    val degreePainter = if (stage <= 1) painters.stage1Degree else painters.stage2Degree
+    val digitW = (6.5f * scale).dp.toPx()
+    val digitH = (16.5f * scale).dp.toPx()
+    val minusW = (6f * scale).dp.toPx()
+    val minusH = ((if (stage <= 1) 7.5f else 8.5f) * scale).dp.toPx()
+    val degW = (7f * scale).dp.toPx()
+    val degH = ((if (stage <= 1) 9f else 10f) * scale).dp.toPx()
+    var x = startX
+    if (value < 0) {
+        translate(left = x, top = centerY - minusH * 0.5f) {
+            with(minusPainter) { draw(Size(minusW, minusH), alpha = alpha, colorFilter = colorFilter) }
+        }
+        x += minusW
+    }
+    abs(value).toString().forEach { ch ->
+        translate(left = x, top = centerY - digitH * 0.5f) {
+            with(digitPainters[ch.digitToInt()]) { draw(Size(digitW, digitH), alpha = alpha, colorFilter = colorFilter) }
+        }
+        x += digitW
+    }
+    translate(left = x - (1f * scale).dp.toPx(), top = centerY - digitH * 0.44f) {
+        with(degreePainter) { draw(Size(degW, degH), alpha = alpha, colorFilter = colorFilter) }
+    }
+    return x + degW - (1f * scale).dp.toPx()
+}
+
+private fun measureSmallBlurredValueWidthPx(value: Int, scale: Float, density: Float): Float {
+    val digits = abs(value).toString().length
+    val minusDp = if (value < 0) 6f else 0f
+    return (minusDp + digits * 6.5f + 6f) * scale * density
+}
+
+/**
+ * Authentic 6.0.3 bottom 5-day forecast temperature pair (`low° high°`) rolling in exact 1400ms
+ * `ClassicOvershoot` lockstep with `ClassicMainTemperature` using `classic_small_num_*_1/2`,
+ * `classic_small_o_icon_1/2`, and `classic_small_mohu` motion-blur strips.
+ */
+@Composable
+private fun ClassicRollingDailyTempPair(
+    lowC: Int?,
+    highC: Int?,
+    lowF: Int?,
+    highF: Int?,
+    isCelsius: Boolean,
+    palette: ClassicWeatherPalette,
+    painters: ClassicSmallRollPainters,
+    scale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val targetLow = (if (isCelsius) lowC else lowF)?.takeIf { it != Int.MAX_VALUE }
+    val targetHigh = (if (isCelsius) highC else highF)?.takeIf { it != Int.MAX_VALUE }
+    var prevLow by remember { mutableStateOf(targetLow) }
+    var prevHigh by remember { mutableStateOf(targetHigh) }
+    var prevUnit by remember { mutableStateOf(isCelsius) }
+    var startLow by remember { mutableStateOf(targetLow) }
+    var startHigh by remember { mutableStateOf(targetHigh) }
+    var endLow by remember { mutableStateOf(targetLow) }
+    var endHigh by remember { mutableStateOf(targetHigh) }
+    var rolling by remember { mutableStateOf(false) }
+    var rollingUp by remember { mutableStateOf(true) }
+    val progress = remember { Animatable(1f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    LaunchedEffect(targetLow, targetHigh, isCelsius, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val oldLow = prevLow
+            val oldHigh = prevHigh
+            val unitChanged = prevUnit != isCelsius
+            prevLow = targetLow
+            prevHigh = targetHigh
+            prevUnit = isCelsius
+            val changed = oldLow != targetLow || oldHigh != targetHigh
+            if (unitChanged && changed && oldLow != null && oldHigh != null && targetLow != null && targetHigh != null) {
+                startLow = oldLow
+                startHigh = oldHigh
+                endLow = targetLow
+                endHigh = targetHigh
+                rollingUp = !isCelsius
+                rolling = true
+                try {
+                    progress.snapTo(0f)
+                    progress.animateTo(1f, tween(1_400, easing = ClassicOvershoot))
+                } finally {
+                    rolling = false
+                }
+            } else {
+                startLow = targetLow
+                startHigh = targetHigh
+                endLow = targetLow
+                endHigh = targetHigh
+                rolling = false
+                progress.snapTo(1f)
+            }
+        }
+    }
+
+    val textMeasurer = rememberTextMeasurer()
+    val fontSize = weatherDpTextSize(12f * scale)
+    val lowStyle = remember(fontSize, palette.forecastLowText) {
+        TextStyle(
+            color = palette.forecastLowText,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val highStyle = remember(fontSize, palette.forecastHighText) {
+        TextStyle(
+            color = palette.forecastHighText,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val labelText = "${targetLow.classicDegree()} ${targetHigh.classicDegree()}"
+
+    Canvas(
+        modifier
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .semantics { text = AnnotatedString(labelText) },
+    ) {
+        val slotH = size.height
+        val gapPx = (3f * scale).dp.toPx()
+
+        fun drawCrispPair(low: Int?, high: Int?, y: Float) {
+            if (y >= slotH || y <= -slotH) return
+            val lowLayout = textMeasurer.measure(low.classicDegree(), lowStyle, maxLines = 1)
+            val highLayout = textMeasurer.measure(high.classicDegree(), highStyle, maxLines = 1)
+            val totalW = lowLayout.size.width + gapPx + highLayout.size.width
+            val left = (size.width - totalW) * 0.5f
+            val lowTop = y + (slotH - lowLayout.size.height) * 0.5f
+            val highTop = y + (slotH - highLayout.size.height) * 0.5f
+            drawText(lowLayout, topLeft = Offset(left, lowTop))
+            drawText(highLayout, topLeft = Offset(left + lowLayout.size.width + gapPx, highTop))
+        }
+
+        if (rolling && startLow != null && startHigh != null && endLow != null && endHigh != null) {
+            val blurSlotH = (22f * scale).dp.toPx()
+            val mohuH = (157f * scale).dp.toPx()
+            val totalTravel = slotH + blurSlotH * 4f + mohuH * 2f
+
+            val firstLow = if (rollingUp) startLow!! else endLow!!
+            val firstHigh = if (rollingUp) startHigh!! else endHigh!!
+            val lastLow = if (rollingUp) endLow!! else startLow!!
+            val lastHigh = if (rollingUp) endHigh!! else startHigh!!
+            val stepLow = if (lastLow >= firstLow) 1 else -1
+            val stepHigh = if (lastHigh >= firstHigh) 1 else -1
+            val scroll = (if (rollingUp) progress.value else 1f - progress.value) * totalTravel
+
+            fun drawBlurredPair(lowVal: Int, highVal: Int, slotTop: Float, stage: Int) {
+                if (slotTop >= slotH || slotTop + blurSlotH <= 0f) return
+                val cy = slotTop + blurSlotH * 0.5f
+                val w1 = measureSmallBlurredValueWidthPx(lowVal, scale, density)
+                val w2 = measureSmallBlurredValueWidthPx(highVal, scale, density)
+                val totalW = w1 + gapPx + w2
+                val left = (size.width - totalW) * 0.5f
+                val lowAlpha = if (palette.isNight) 0.72f else 0.78f
+                val filter = palette.blurDigitColorFilter
+                drawSmallBlurredValue(lowVal, left, cy, stage, scale, lowAlpha, painters, filter)
+                drawSmallBlurredValue(highVal, left + w1 + gapPx, cy, stage, scale, 1f, painters, filter)
+            }
+
+            drawCrispPair(firstLow, firstHigh, -scroll)
+            drawBlurredPair(firstLow + stepLow, firstHigh + stepHigh, slotH - scroll, 1)
+            drawBlurredPair(firstLow + stepLow * 2, firstHigh + stepHigh * 2, slotH + blurSlotH - scroll, 2)
+
+            val streakStart = slotH + blurSlotH * 2f
+            val mohu = painters.smallMohuBitmap
+            if (mohu != null) {
+                val mohuW = (47.5f * scale).dp.toPx().coerceAtMost(size.width * 0.94f)
+                val mohuLeft = ((size.width - mohuW) * 0.5f).roundToInt()
+                for (i in 0..1) {
+                    val y = streakStart + i * mohuH - scroll
+                    if (y < slotH && y + mohuH > 0f) {
+                        drawImage(
+                            image = mohu,
+                            dstOffset = IntOffset(mohuLeft, y.roundToInt()),
+                            dstSize = IntSize(mohuW.roundToInt().coerceAtLeast(1), mohuH.roundToInt().coerceAtLeast(1)),
+                            colorFilter = palette.blurDigitColorFilter,
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
+                }
+            }
+
+            val tailStart = streakStart + mohuH * 2f
+            drawBlurredPair(lastLow - stepLow * 2, lastHigh - stepHigh * 2, tailStart - scroll, 2)
+            drawBlurredPair(lastLow - stepLow, lastHigh - stepHigh, tailStart + blurSlotH - scroll, 1)
+            drawCrispPair(lastLow, lastHigh, totalTravel - scroll)
+
+            // 8.dp vertical fading edge matching 6.0.3 weather_fading_edge_length_smalll,
+            // strictly outside the centered resting text band so the last frame has zero pop.
+            val fadeFrac = ((8f * scale).dp.toPx() / slotH.coerceAtLeast(1f)).coerceIn(0.05f, 0.24f)
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    fadeFrac to Color.Black,
+                    (1f - fadeFrac) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        } else {
+            drawCrispPair(targetLow, targetHigh, 0f)
+        }
+    }
+}
+
+/**
+ * Single rolling small temperature (used in 6.0.3 Hourly forecast row and Page 2 Real-Feel)
+ * synchronized to the exact same 1400ms `ClassicOvershoot` timeline as the main temperature.
+ */
+@Composable
+private fun ClassicRollingSingleTemp(
+    tempC: Int,
+    tempF: Int,
+    isCelsius: Boolean,
+    color: Color,
+    palette: ClassicWeatherPalette,
+    painters: ClassicSmallRollPainters,
+    textSizeDp: Float,
+    alignStart: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val target = if (isCelsius) tempC else tempF
+    var prev by remember { mutableIntStateOf(target) }
+    var prevUnit by remember { mutableStateOf(isCelsius) }
+    var start by remember { mutableIntStateOf(target) }
+    var end by remember { mutableIntStateOf(target) }
+    var rolling by remember { mutableStateOf(false) }
+    var rollingUp by remember { mutableStateOf(true) }
+    val progress = remember { Animatable(1f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scale = textSizeDp / 12f
+
+    LaunchedEffect(target, isCelsius, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val oldVal = prev
+            val unitChanged = prevUnit != isCelsius
+            prev = target
+            prevUnit = isCelsius
+            if (unitChanged && oldVal != target) {
+                start = oldVal
+                end = target
+                rollingUp = !isCelsius
+                rolling = true
+                try {
+                    progress.snapTo(0f)
+                    progress.animateTo(1f, tween(1_400, easing = ClassicOvershoot))
+                } finally {
+                    rolling = false
+                }
+            } else {
+                start = target
+                end = target
+                rolling = false
+                progress.snapTo(1f)
+            }
+        }
+    }
+
+    val textMeasurer = rememberTextMeasurer()
+    val fontSize = weatherDpTextSize(textSizeDp)
+    val style = remember(fontSize, color) {
+        TextStyle(
+            color = color,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+
+    Canvas(
+        modifier
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .semantics { text = AnnotatedString("$target°") },
+    ) {
+        val slotH = size.height
+
+        fun drawCrispSingle(value: Int, y: Float) {
+            if (y >= slotH || y <= -slotH) return
+            val layout = textMeasurer.measure("$value°", style, maxLines = 1)
+            val left = if (alignStart) 0f else (size.width - layout.size.width) * 0.5f
+            val top = y + (slotH - layout.size.height) * 0.5f
+            drawText(layout, topLeft = Offset(left, top))
+        }
+
+        if (rolling) {
+            val blurSlotH = (22f * scale).dp.toPx()
+            val mohuH = (157f * scale).dp.toPx()
+            val totalTravel = slotH + blurSlotH * 4f + mohuH * 2f
+
+            val first = if (rollingUp) start else end
+            val last = if (rollingUp) end else start
+            val step = if (last >= first) 1 else -1
+            val scroll = (if (rollingUp) progress.value else 1f - progress.value) * totalTravel
+
+            fun drawBlurredSingle(value: Int, slotTop: Float, stage: Int) {
+                if (slotTop >= slotH || slotTop + blurSlotH <= 0f) return
+                val cy = slotTop + blurSlotH * 0.5f
+                val w = measureSmallBlurredValueWidthPx(value, scale, density)
+                val left = if (alignStart) 0f else (size.width - w) * 0.5f
+                drawSmallBlurredValue(value, left, cy, stage, scale, 1f, painters, palette.blurDigitColorFilter)
+            }
+
+            drawCrispSingle(first, -scroll)
+            drawBlurredSingle(first + step, slotH - scroll, 1)
+            drawBlurredSingle(first + step * 2, slotH + blurSlotH - scroll, 2)
+
+            val streakStart = slotH + blurSlotH * 2f
+            val mohu = painters.smallMohuBitmap
+            if (mohu != null) {
+                // Crop the right single-temperature column (x=49..95) from classic_small_mohu (95x308)
+                val srcX = (mohu.width * 49 / 95).coerceIn(0, mohu.width - 1)
+                val srcW = (mohu.width - srcX).coerceAtLeast(1)
+                val mohuW = (23f * scale).dp.toPx().coerceAtMost(size.width)
+                val mohuLeft = if (alignStart) 0 else ((size.width - mohuW) * 0.5f).roundToInt()
+                for (i in 0..1) {
+                    val y = streakStart + i * mohuH - scroll
+                    if (y < slotH && y + mohuH > 0f) {
+                        drawImage(
+                            image = mohu,
+                            srcOffset = IntOffset(srcX, 0),
+                            srcSize = IntSize(srcW, mohu.height),
+                            dstOffset = IntOffset(mohuLeft, y.roundToInt()),
+                            dstSize = IntSize(mohuW.roundToInt().coerceAtLeast(1), mohuH.roundToInt().coerceAtLeast(1)),
+                            colorFilter = palette.blurDigitColorFilter,
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
+                }
+            }
+
+            val tailStart = streakStart + mohuH * 2f
+            drawBlurredSingle(last - step * 2, tailStart - scroll, 2)
+            drawBlurredSingle(last - step, tailStart + blurSlotH - scroll, 1)
+            drawCrispSingle(last, totalTravel - scroll)
+
+            val fadeFrac = ((7f * scale).dp.toPx() / slotH.coerceAtLeast(1f)).coerceIn(0.05f, 0.22f)
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    fadeFrac to Color.Black,
+                    (1f - fadeFrac) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        } else {
+            drawCrispSingle(target, 0f)
         }
     }
 }

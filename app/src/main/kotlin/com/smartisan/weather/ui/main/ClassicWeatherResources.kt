@@ -85,6 +85,32 @@ internal object ClassicWeatherResources {
         R.drawable.classic_num_9_2,
     )
 
+    private val smallBlur1Digits = intArrayOf(
+        R.drawable.classic_small_num_0_1,
+        R.drawable.classic_small_num_1_1,
+        R.drawable.classic_small_num_2_1,
+        R.drawable.classic_small_num_3_1,
+        R.drawable.classic_small_num_4_1,
+        R.drawable.classic_small_num_5_1,
+        R.drawable.classic_small_num_6_1,
+        R.drawable.classic_small_num_7_1,
+        R.drawable.classic_small_num_8_1,
+        R.drawable.classic_small_num_9_1,
+    )
+
+    private val smallBlur2Digits = intArrayOf(
+        R.drawable.classic_small_num_0_2,
+        R.drawable.classic_small_num_1_2,
+        R.drawable.classic_small_num_2_2,
+        R.drawable.classic_small_num_3_2,
+        R.drawable.classic_small_num_4_2,
+        R.drawable.classic_small_num_5_2,
+        R.drawable.classic_small_num_6_2,
+        R.drawable.classic_small_num_7_2,
+        R.drawable.classic_small_num_8_2,
+        R.drawable.classic_small_num_9_2,
+    )
+
     @DrawableRes
     fun getLargeIcon(code: String?, isNight: Boolean): Int {
         val entry = iconMap[code?.takeIf { it.isNotBlank() }] ?: iconMap.getValue("99")
@@ -138,4 +164,21 @@ internal object ClassicWeatherResources {
     @DrawableRes
     fun blurStrip(digitCount: Int): Int =
         if (digitCount <= 1) R.drawable.classic_one_blur else R.drawable.classic_mohuzhong
+
+    @DrawableRes
+    fun smallBlurDigit(digit: Int, stage: Int): Int {
+        val index = digit.coerceIn(0, 9)
+        return if (stage <= 1) smallBlur1Digits[index] else smallBlur2Digits[index]
+    }
+
+    @DrawableRes
+    fun smallBlurMinus(stage: Int): Int =
+        if (stage <= 1) R.drawable.classic_small_minus_1 else R.drawable.classic_small_minus_2
+
+    @DrawableRes
+    fun smallBlurDegree(stage: Int): Int =
+        if (stage <= 1) R.drawable.classic_small_o_icon_1 else R.drawable.classic_small_o_icon_2
+
+    @DrawableRes
+    fun smallBlurStrip(): Int = R.drawable.classic_small_mohu
 }

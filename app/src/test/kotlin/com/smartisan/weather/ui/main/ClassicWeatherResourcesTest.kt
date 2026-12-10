@@ -79,6 +79,15 @@ class ClassicWeatherResourcesTest {
         assertEquals(R.drawable.classic_one_blur, ClassicWeatherResources.blurStrip(1))
         assertEquals(R.drawable.classic_mohuzhong, ClassicWeatherResources.blurStrip(2))
         assertEquals(R.drawable.classic_mohuzhong, ClassicWeatherResources.blurStrip(3))
+        assertEquals(R.drawable.classic_small_mohu, ClassicWeatherResources.smallBlurStrip())
+        assertEquals(R.drawable.classic_small_minus_1, ClassicWeatherResources.smallBlurMinus(1))
+        assertEquals(R.drawable.classic_small_minus_2, ClassicWeatherResources.smallBlurMinus(2))
+        assertEquals(R.drawable.classic_small_o_icon_1, ClassicWeatherResources.smallBlurDegree(1))
+        assertEquals(R.drawable.classic_small_o_icon_2, ClassicWeatherResources.smallBlurDegree(2))
+        for (digit in 0..9) {
+            assertNotEquals(0, ClassicWeatherResources.smallBlurDigit(digit, 1))
+            assertNotEquals(0, ClassicWeatherResources.smallBlurDigit(digit, 2))
+        }
     }
 
     @Test
